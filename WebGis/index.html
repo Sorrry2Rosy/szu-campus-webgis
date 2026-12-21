@@ -1,513 +1,226 @@
-
 <!DOCTYPE html>
 <html lang="zh-CN">
 
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-
     <title>深大校园设施巡检平台</title>
 
-    <!-- Leaflet 地图样式 -->
-    <link
-        rel="stylesheet"
-        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    >
-
+    <!-- Leaflet 地图样式（本地离线化，秒开无海外CDN依赖） -->
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
     <!-- Bootstrap 样式 -->
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
+    <link rel="stylesheet" href="vendor/bootstrap/bootstrap.min.css">
     <!-- 工单聚合样式 -->
-<link rel="stylesheet"
-href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css">
-
-<link rel="stylesheet"
-href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css">
+    <link rel="stylesheet" href="vendor/leaflet-markercluster/MarkerCluster.css">
+    <link rel="stylesheet" href="vendor/leaflet-markercluster/MarkerCluster.Default.css">
 
     <link rel="stylesheet" href="css/issues.css">
-    <style>
-
-        /* =====================================
-           1. 全局页面布局
-        ===================================== */
-
-        html,
-        body {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            overflow: hidden;
-        }
-
-        body {
-            display: flex;
-            flex-direction: column;
-        }
-
-
-        /* =====================================
-           2. 顶部导航栏
-        ===================================== */
-
-        .topbar {
-            height: 64px;
-            flex-shrink: 0;
-            background-color: white;
-            border-bottom: 1px solid #e6eaf0;
-            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.32);
-        }
-.stats-filter {
-    cursor: pointer;
-    transition: background-color 0.2s;
-}
-
-.stats-filter:hover {
-    background-color: #eaf2fb;
-}
-
-        /* =====================================
-           3. 主体布局
-        ===================================== */
-
-        .app-main {
-            display: flex;
-            flex: 1;
-            min-height: 0;
-            padding: 12px;
-            gap: 12px;
-        }
-        .status-filter {
-    cursor: pointer;
-    border-radius: 6px;
-    transition: background-color 0.2s;
-}
-
-.status-filter:hover {
-    background-color: #f1f5f9;
-}
-
-
-        /* =====================================
-           4. 左侧边栏
-        ===================================== */
-
-        .sidebar {
-            width: 280px;
-            flex-shrink: 0;
-            padding: 20px;
-            box-sizing: border-box;
-            border-right: 1px solid #e6eaf0;
-            overflow-y: auto;
-        }
-/* =====================================
-   工单统计面板
-===================================== */
-
-.status-panel {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-    margin-bottom: 24px;
-}
-
-.status-card {
-    display: flex;
-    flex-direction: column;
-    padding: 12px;
-    background-color: #f8fafc;
-    border: 1px solid #e6eaf0;
-    border-radius: 8px;
-    gap: 6px;
-}
-
-.status-card span {
-    font-size: 13px;
-    color: #64748b;
-}
-
-.status-card strong {
-    font-size: 24px;
-    font-weight: 700;
-    color: #334155;
-}
-
-/* 不同状态使用不同颜色 */
-
-.status-card:nth-child(2) strong {
-    color: #e74c3c;
-}
-
-.stat-card:nth-child(3) strong {
-    color: #f39c12;
-}
-
-.status-card:nth-child(4) strong {
-    color: #27ae60;
-}
-
-        .sidebar h1 {
-            font-size: 20px;
-            font-weight: 700;
-            color: #206bc4;
-            margin-bottom: 24px;
-        }
-
-        .sidebar h2 {
-            font-size: 17px;
-            font-weight: 600;
-            color: #344054;
-            margin-bottom: 12px;
-        }
-
-
-        /* =====================================
-           5. 地图区域
-        ===================================== */
-
-        #map {
-            flex: 1;
-            height: 100%;
-            border: 1px solid #e6eaf0;
-            border-radius: 8px;
-        }
-
-        .leaflet-popup-content {
-            font-size: 16px;
-            line-height: 1.6;
-        }
-
-
-        /* =====================================
-           6. 图层控制
-        ===================================== */
-
-        .layer-item {
-            display: flex;
-            align-items: center;
-            font-size: 14px;
-            margin-bottom: 10px;
-            gap: 10px;
-            padding: 6px 8px;
-            border-radius: 6px;
-            transition: background-color 0.2s;
-        }
-
-        .layer-zoom-hint { margin-left: auto; color: #596d7a; font-size: 11px; }
-        .campus-place-name {
-            text-align: center; white-space: nowrap; line-height: 20px;
-            font: 600 12px/20px system-ui, "Microsoft YaHei", sans-serif;
-            color: #344d54;
-            text-shadow: -1px -1px 1px white, 1px -1px 1px white,
-                          -1px 1px 1px white, 1px 1px 1px white;
-            pointer-events: none;
-        }
-
-        .layer-item:hover {
-            background-color: #f1f5f9;
-        }
-
-
-        /* =====================================
-           7. 选点坐标
-        ===================================== */
-
-        #coord-panel {
-            padding: 10px;
-            background-color: #f8fafc;
-            border: 1px solid #e6eaf0;
-            border-radius: 6px;
-            font-size: 16px;
-            color: #475569;
-            line-height: 1.8;
-        }
-
-
-        /* =====================================
-           8. 报修表单
-        ===================================== */
-
-        #report-form {
-            margin-top: 16px;
-        }
-
-        #report-form h5 {
-            font-size: 18px;
-            font-weight: 600;
-            margin-bottom: 16px;
-            color: #206bc4;
-        }
-
-        #report-form label {
-            display: block;
-            margin-top: 12px;
-            margin-bottom: 6px;
-            font-size: 14px;
-            font-weight: 500;
-        }
-
-        #report-form input,
-        #report-form select,
-        #report-form textarea {
-            width: 100%;
-            margin-bottom: 8px;
-        }
-
-        #submit-issue {
-            margin-top: 12px;
-            width: 100%;
-        }
-
-
-        /* =====================================
-           9. 工单状态图例
-        ===================================== */
-
-        .status-item {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 10px;
-            padding: 6px 8px;
-        }
-
-
-        /* =====================================
-           10. 工单详情弹窗
-        ===================================== */
-
-        .issue-popup {
-            min-width: 220px;
-        }
-
-        .issue-popup h5 {
-            color: #206bc4;
-            font-size: 18px;
-            font-weight: 600;
-        }
-
-        .issue-popup p {
-            font-size: 14px;
-            margin-bottom: 10px;
-        }
-
-    </style>
+    <link rel="stylesheet" href="css/map.css">
+    <link rel="stylesheet" href="css/map-layout.css">
 </head>
-
 
 <body>
 
-    <!-- =====================================
-         一、顶部导航栏
-    ====================================== -->
-
+    <!-- 一、顶部导航栏 -->
     <header class="platform-header">
         <span class="platform-name">深大校园设施巡检平台</span>
         <nav aria-label="主导航">
             <a href="index.html" aria-current="page">巡检地图</a>
             <a href="issues.html">工单管理</a>
+            <a href="analysis.html">空间分析</a>
         </nav>
     </header>
 
-
-    <!-- =====================================
-         二、页面主体
-    ====================================== -->
-
+    <!-- 二、页面主体 -->
     <main class="app-main">
 
-
-        <!-- =================================
-             左侧边栏
-        ================================== -->
-
+        <!-- 左侧边栏：聚焦核心业务（统计 → 选点报修 → 状态筛选） -->
         <aside class="sidebar">
-
-            <h1>深大校园设施巡检</h1>
+            <h1>校园巡检</h1>
             <p id="location-notice" role="status" hidden></p>
+
             <!-- 工单统计面板 -->
-<h2>工单统计</h2>
-
-<div class="status-panel">
-    <!-- 工单总数 -->
-<div class="status-card stats-filter" data-status="all">
-    <span>工单总数</span>
-    <strong id="total-count">0</strong>
-</div>
-
-<!-- 待处理 -->
-<div class="status-card stats-filter" data-status="pending">
-    <span>待处理</span>
-    <strong id="pending-count">0</strong>
-</div>
-
-<!-- 处理中 -->
-<div class="status-card stats-filter" data-status="processing">
-    <span>处理中</span>
-    <strong id="processing-count">0</strong>
-</div>
-
-<!-- 已完成 -->
-<div class="status-card stats-filter" data-status="resolved">
-    <span>已完成</span>
-    <strong id="resolved-count">0</strong>
-</div>
-</div>
-
-
-
-            <!-- 1. 图层控制 -->
-
-            <h2>图层控制</h2>
-
-            <div id="layer-panel">
-                <button
-                    id="reset-map-btn"
-                    class="btn btn-outline-primary w-100 mb-3">
-
-                    <i class="bi bi-arrows-fullscreen"></i>
-                    回到校园全景
-
-                </button>
+            <h2 class="stats-heading">工单统计</h2>
+            <div class="status-panel">
+                <div class="status-card stats-filter" data-status="all">
+                    <span>工单总数</span>
+                    <strong id="total-count">0</strong>
+                </div>
+                <div class="status-card stats-filter" data-status="pending">
+                    <span>待处理</span>
+                    <strong id="pending-count">0</strong>
+                </div>
+                <div class="status-card stats-filter" data-status="processing">
+                    <span>处理中</span>
+                    <strong id="processing-count">0</strong>
+                </div>
+                <div class="status-card stats-filter" data-status="resolved">
+                    <span>已完成</span>
+                    <strong id="resolved-count">0</strong>
+                </div>
             </div>
 
+            <!-- 选点坐标与空间摘要 -->
+            <h2 class="pick-heading">报修位置</h2>
+            <div id="coord-panel">未选择（点击地图或搜索地点）</div>
+            <div id="coord-spatial-summary" class="coord-spatial-summary"></div>
 
-            <!-- 2. 地图选点 -->
-
-            <h2>选点坐标</h2>
-
-            <div id="coord-panel">
-                未选择
-            </div>
-
-
-            <!-- 3. 报修按钮 -->
-
-            <button
-                id="report-btn"
-                class="btn btn-primary w-100 mt-3"
-                type="button"
-            >
+            <!-- 登记问题按钮 -->
+            <button id="report-btn" class="btn btn-primary w-100 mt-2" type="button">
                 登记问题
             </button>
 
+            <!-- 智能报修面板 (A4.2 / A4.3) -->
+            <div id="report-form" hidden>
+                <h5>设施故障智能上报</h5>
 
-            <!-- 4. 报修表单 -->
+                <label for="service-category">故障/服务类别</label>
+                <select id="service-category" class="form-select">
+                    <option value="campus_lighting">校园公共照明（路灯）</option>
+                    <option value="campus_road">道路及附属设施</option>
+                    <option value="public_facility">公共服务设施（座椅/体育等）</option>
+                    <option value="dorm_property">宿舍设备与物业（门锁/家具/空调）</option>
+                    <option value="water_electric">水电及排水（漏水/跳闸/堵塞）</option>
+                    <option value="campus_network">校园网络服务（宽带/Wi-Fi）</option>
+                    <option value="teaching_equipment">教学多媒体设备（投影/电脑）</option>
+                </select>
 
-            <div id="report-form" style="display: none;">
+                <label class="emergency-toggle" for="issue-emergency">
+                    <input type="checkbox" id="issue-emergency">
+                    <span>紧急/危险情况（爆管/跳闸/困人/消防）</span>
+                </label>
 
-                <h5>教学模拟工单登记</h5>
+                <div class="report-section-title">空间位置识别</div>
+                <div id="spatial-context-box" class="spatial-box"></div>
+
+                <div class="report-section-title">推荐报修渠道</div>
+                <div id="emergency-banner" class="emergency-banner" hidden></div>
+                <div id="channel-recommend-box" class="recommend-box"></div>
+
+                <div class="report-section-title">重复工单检测（20m）</div>
+                <div id="nearby-result" role="status" aria-live="polite" class="nearby-box">提交时自动检测 20m 内同类未解决工单</div>
+
+                <div class="report-section-title">工单信息（教学模拟）</div>
                 <label for="issue-source">问题来源</label>
                 <select id="issue-source" class="form-select">
                     <option value="inspection">巡检登记</option>
                     <option value="student">师生上报</option>
                 </select>
 
-                <!-- 问题类别 -->
+                <label for="issue-title">工单标题</label>
+                <input type="text" id="issue-title" maxlength="120" class="form-control" placeholder="请输入问题标题">
 
-                <label for="issue-category">
-                    问题类别
-                </label>
+                <label for="issue-description">问题描述</label>
+                <textarea id="issue-description" maxlength="2000" class="form-control" rows="3" placeholder="请详细描述遇到的问题"></textarea>
 
-                <select
-                    id="issue-category"
-                    class="form-select"
-                >
-                    <option value="light">路灯</option>
-                    <option value="road">道路</option>
-                    <option value="facility">公共设施</option>
-                </select>
+                <label for="issue-location">位置描述（自动建议，可修改）</label>
+                <input id="issue-location" maxlength="200" class="form-control" placeholder="例如：汇文楼东门">
 
-
-                <!-- 工单标题 -->
-
-                <label for="issue-title">
-                    工单标题
-                </label>
-
-                <input
-                    type="text"
-                    id="issue-title" maxlength="120"
-                    class="form-control"
-                    placeholder="请输入问题标题"
-                >
-
-
-                <!-- 问题描述 -->
-
-                <label for="issue-description">
-                    问题描述
-                </label>
-
-                <textarea
-                    id="issue-description" maxlength="2000"
-                    class="form-control"
-                    rows="4"
-                    placeholder="请详细描述遇到的问题"
-                ></textarea>
-
-
-                <label for="issue-location">位置描述（选填）</label>
-                <input id="issue-location" maxlength="200" placeholder="例如：教学楼东门">
-                <div id="nearby-result" role="status" aria-live="polite"></div>
-                <!-- 提交按钮 -->
-
-                <button
-                    type="button"
-                    id="submit-issue"
-                    class="btn btn-primary"
-                >
-                    提交工单
-                </button>
-
+                <div class="report-actions">
+                    <button type="button" id="cancel-report" class="btn btn-outline-secondary">取消</button>
+                    <button type="button" id="submit-issue" class="btn btn-primary">确认提交</button>
+                </div>
             </div>
 
-
-            <!-- 5. 工单状态图例 -->
-
-            <h2 class="mt-4">工单状态</h2>
-
+            <!-- 工单状态快捷筛选 -->
+            <h2 class="mt-3">按状态筛选</h2>
             <div class="status-item status-filter" data-status="pending">
-    <span class="badge text-bg-danger">待处理</span>
-    <span>pending</span>
-</div>
-
-<div class="status-item status-filter" data-status="processing">
-    <span class="badge text-bg-warning">处理中</span>
-    <span>processing</span>
-</div>
-
-<div class="status-item status-filter" data-status="resolved">
-    <span class="badge text-bg-success">已完成</span>
-    <span>resolved</span>
-</div>
-
+                <span class="badge text-bg-danger">待处理</span>
+                <span>pending</span>
+            </div>
+            <div class="status-item status-filter" data-status="processing">
+                <span class="badge text-bg-warning">处理中</span>
+                <span>processing</span>
+            </div>
+            <div class="status-item status-filter" data-status="resolved">
+                <span class="badge text-bg-success">已完成</span>
+                <span>resolved</span>
+            </div>
         </aside>
 
+        <!-- 右侧地图舞台 -->
+        <section id="map-stage" aria-label="校园巡检地图区域">
+            <div id="map"></div>
 
-        <!-- =================================
-             右侧地图
-        ================================== -->
+            <!-- 悬浮校园地点搜索框 (A3.1) -->
+            <div id="map-search-box" class="map-search-box">
+                <div class="search-input-row">
+                    <span class="search-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></span>
+                    <input type="text" id="campus-search-input" aria-label="搜索校园地点" placeholder="搜索建筑、地名或设施（如汇文楼）" autocomplete="off">
+                    <button type="button" id="campus-search-clear" title="清除搜索">×</button>
+                </div>
+                <div class="search-tabs" role="group" aria-label="搜索范围">
+                    <button type="button" class="search-tab active" data-kind="all">全部</button>
+                    <button type="button" class="search-tab" data-kind="building">建筑</button>
+                    <button type="button" class="search-tab" data-kind="place">地名</button>
+                    <button type="button" class="search-tab" data-kind="facility">设施</button>
+                </div>
+                <div id="campus-search-results"></div>
+            </div>
 
-        <div id="map"></div>
+            <!-- 量测提示条 (A3.3) -->
+            <div id="measure-hint" role="status" aria-live="polite"></div>
+
+            <!-- 右上角地图工具栏 (A3.2 / A3.3) -->
+            <div id="map-toolbar" class="map-toolbar" role="toolbar" aria-label="地图工具">
+                <button type="button" id="tool-layers" class="map-tool-btn" title="图层与底图" aria-expanded="false" aria-controls="layer-popover">图层</button>
+                <button type="button" id="reset-map-btn" class="map-tool-btn" title="回到校园全景">全景</button>
+                <button type="button" id="tool-locate" class="map-tool-btn" title="获取当前位置">定位</button>
+                <button type="button" id="tool-measure-dist" class="map-tool-btn" title="距离量测">测距</button>
+                <button type="button" id="tool-measure-area" class="map-tool-btn" title="面积量测">测面</button>
+                <button type="button" id="tool-fullscreen" class="map-tool-btn" title="全屏地图">全屏</button>
+                <button type="button" id="tool-clear" class="map-tool-btn danger" title="清除临时图形、高亮与选点">清除</button>
+            </div>
+
+            <!-- 默认收起的悬浮图层与图例面板 (A3.2) -->
+            <aside id="layer-popover" class="layer-popover" aria-label="图层与底图管理" hidden>
+                <div class="lp-header">
+                    <span>图层与底图</span>
+                    <button type="button" id="layer-popover-close" class="fic-close" title="收起">×</button>
+                </div>
+                <div id="layer-panel"></div>
+                <div class="lp-legend-section">
+                    <div class="lp-legend-title">当前可见图例</div>
+                    <div id="dynamic-legend" class="dynamic-legend">
+                        <span class="legend-empty">加载中…</span>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- 选中地点属性浮卡 (A3.1) -->
+            <aside id="feature-info-card" aria-label="地点属性信息">
+                <div class="fic-header">
+                    <h3 id="fic-title" class="fic-title"></h3>
+                    <button type="button" id="fic-close" class="fic-close" title="关闭">×</button>
+                </div>
+                <div id="fic-body" class="fic-body"></div>
+                <div class="fic-actions">
+                    <button type="button" id="fic-report-btn" class="btn btn-primary btn-sm flex-grow-1">在此一键报修</button>
+                    <button type="button" id="fic-clear-btn" class="btn btn-outline-secondary btn-sm">清除</button>
+                </div>
+            </aside>
+
+            <!-- 左下角实时缩放级别与悬停坐标 -->
+            <div id="map-status-bar">
+                <span id="zoom-badge" class="zoom-pill">Z16</span>
+                <span id="hover-coord">移动鼠标查看坐标</span>
+            </div>
+        </section>
 
     </main>
 
+    <!-- 三、JavaScript 本地依赖库（离线秒开） -->
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script src="vendor/leaflet-markercluster/leaflet.markercluster.js"></script>
 
-    <!-- =====================================
-         三、JavaScript 外部库
-    ====================================== -->
-
-    <!-- Leaflet -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-    <script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
-    <!-- 项目自己的地图代码 -->
+    <!-- 四、项目模块化脚本（按依赖顺序加载） -->
     <script src="js/issue-common.js"></script>
+    <script src="js/map-layers.js"></script>
+    <script src="js/map-buffer.js"></script>
+    <script src="js/map-search.js"></script>
+    <script src="js/map-tools.js"></script>
+    <script src="js/map-report.js"></script>
     <script src="js/map.js"></script>
-
-    
 
 </body>
 

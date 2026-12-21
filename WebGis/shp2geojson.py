@@ -4,6 +4,8 @@ import math
 from pathlib import Path
 
 import shapefile
+from shapely import make_valid, union_all
+from shapely.geometry import shape, mapping
 
 PROJECT = Path(__file__).resolve().parent
 SRC = PROJECT.parent / "实验数据（深大）" / "粤海校区"
@@ -54,11 +56,49 @@ def gcj2wgs(lng, lat):
     return wlng, wlat
 
 
-def fix_coords(coords):
+def fix_coords(coords, rounded=True):
     if isinstance(coords[0], (int, float)):
         lng, lat = gcj2wgs(coords[0], coords[1])
-        return [round(lng, 6), round(lat, 6)]
-    return [fix_coords(c) for c in coords]
+        return [round(lng, 6), round(lat, 6)] if rounded else [lng, lat]
+    return [fix_coords(c, rounded) for c in coords]
+
+
+def polygon_parts(geom):
+    if geom.geom_type == "Polygon":
+        yield geom
+    elif hasattr(geom, "geoms"):
+        for part in geom.geoms:
+            yield from polygon_parts(part)
+
+
+def convert_geometry(raw):
+    # 保留原有六位小数输出。若面退化，从源顶点重新转换，避免对已压扁的线或点造面。
+    result = dict(raw, coordinates=fix_coords(raw["coordinates"]))
+    geom = shape(result)
+    if geom.is_valid and not geom.is_empty:
+        return result
+    if geom.geom_type not in ("Polygon", "MultiPolygon"):
+        raise ValueError("非面几何无效，请核对源数据")
+    full = shape(dict(raw, coordinates=fix_coords(raw["coordinates"], rounded=False)))
+    if not full.is_valid:
+        full = union_all(list(polygon_parts(make_valid(full))))
+    if full.is_empty or not full.is_valid or full.geom_type not in ("Polygon", "MultiPolygon"):
+        raise ValueError("无法恢复有效面，请核对源数据")
+    return mapping(full)
+
+
+def normalize_road_ids(features):
+    # 源文件顺序固定时可重复生成。保留首个正数 ID，并记录原编号和源记录序号。
+    next_id = max((f["properties"]["ID"] or 0 for f in features), default=0) + 1
+    seen = set()
+    for row, feature in enumerate(features, 1):
+        props = feature["properties"]
+        old = props["ID"]
+        props.update(source_id=old, source_row=row)
+        if not old or old < 0 or old in seen:
+            props["ID"] = next_id
+            next_id += 1
+        seen.add(props["ID"])
 
 
 def export_layer(name):
@@ -69,8 +109,7 @@ def export_layer(name):
         supplements = json.loads(catalog.read_text(encoding="utf-8"))
     with shapefile.Reader(str(SRC / (name + ".shp")), encoding="utf-8") as reader:
         for item in reader.iterShapeRecords():
-            geometry = item.shape.__geo_interface__
-            geometry["coordinates"] = fix_coords(geometry["coordinates"])
+            geometry = convert_geometry(item.shape.__geo_interface__)
             props = item.record.as_dict()
             match = supplements.get(props.get("Only_ID"))
             if match and not props.get("Name"):
@@ -82,6 +121,8 @@ def export_layer(name):
                 "geometry": geometry,
             })
 
+    if name == "rd_attach_line":
+        normalize_road_ids(features)
     target = OUT / (name + ".geojson")
     target.write_text(json.dumps({"type": "FeatureCollection", "features": features},
                                  ensure_ascii=False), encoding="utf-8")

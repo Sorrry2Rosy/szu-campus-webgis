@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>空间分析 · 深大校园设施巡检平台</title>
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+    <link rel="stylesheet" href="css/issues.css">
+    <link rel="stylesheet" href="css/analysis.css">
+</head>
+
+<body class="analysis-page">
+    <header class="platform-header">
+        <span class="platform-name">深大校园设施巡检平台</span>
+        <nav aria-label="主导航">
+            <a href="index.html">巡检地图</a>
+            <a href="issues.html">工单管理</a>
+            <a href="analysis.html" aria-current="page">空间分析</a>
+        </nav>
+    </header>
+
+    <section class="analysis-toolbar" aria-label="空间分析筛选与视图控制">
+        <div class="mode-group" id="mode-group" role="group" aria-label="专题图模式">
+            <button type="button" class="mode-btn is-active" data-mode="count">分区数量专题图</button>
+            <button type="button" class="mode-btn" data-mode="density">故障密度专题图</button>
+            <button type="button" class="mode-btn" data-mode="heatmap">HTML5 热力图</button>
+        </div>
+
+        <div class="toolbar-controls">
+            <label class="inline-field">
+                <span>类别</span>
+                <select id="filter-category">
+                    <option value="">全部类别</option>
+                    <option value="light">路灯</option>
+                    <option value="road">道路</option>
+                    <option value="facility">公共设施</option>
+                    <option value="other">其他类别</option>
+                </select>
+            </label>
+
+            <label class="inline-field">
+                <span>状态</span>
+                <select id="filter-status">
+                    <option value="">全部状态</option>
+                    <option value="open">未解决</option>
+                    <option value="pending">待处理</option>
+                    <option value="processing">处理中</option>
+                    <option value="resolved">已完成</option>
+                </select>
+            </label>
+
+            <label class="inline-field">
+                <span>底图</span>
+                <select id="basemap-select">
+                    <option value="vector" selected>纯校园矢量（秒开）</option>
+                    <option value="osm">标准地图 (OSM，需外网)</option>
+                </select>
+            </label>
+
+            <label class="inline-field">
+                <span>数据</span>
+                <select id="datasource-select">
+                    <option value="auto">自动（后端优先）</option>
+                    <option value="demo">教学模拟样本</option>
+                </select>
+            </label>
+
+            <span id="data-source-badge" class="source-badge is-demo" role="status">正在加载空间数据…</span>
+        </div>
+    </section>
+
+    <main class="analysis-workspace">
+        <!-- 左侧地图舞台 -->
+        <section class="map-stage" aria-label="校园空间专题地图">
+            <div id="analysis-map"></div>
+
+            <!-- 聚焦分区提示条 -->
+            <div id="zone-focus-pill" class="zone-focus-pill" hidden>
+                <span id="zone-focus-text">聚焦分区</span>
+                <button type="button" id="zone-focus-clear">返回全校</button>
+            </div>
+
+            <!-- 动态图例 -->
+            <aside id="map-legend" class="map-legend" aria-label="专题图图例"></aside>
+
+            <!-- A7 时空动态播放控制条 -->
+            <div class="timeline-bar" aria-label="月份时间轴动态播放">
+                <div class="tl-left-controls">
+                    <button type="button" id="tl-prev" class="tl-icon-btn" title="上一月" aria-label="上一月">‹</button>
+                    <button type="button" id="tl-play" class="tl-play-btn" title="播放或暂停" aria-label="播放月份动画">▶ 播放</button>
+                    <button type="button" id="tl-next" class="tl-icon-btn" title="下一月" aria-label="下一月">›</button>
+                </div>
+
+                <div class="tl-slider-wrap">
+                    <div class="tl-meta-row">
+                        <strong id="tl-current-label">全部月份</strong>
+                        <span id="tl-count-hint" class="tl-count-hint">加载中…</span>
+                    </div>
+                    <input type="range" id="tl-slider" min="0" max="5" step="1" value="5" aria-label="选择统计月份">
+                    <div id="tl-ticks" class="tl-ticks"></div>
+                </div>
+
+                <div class="tl-right-controls">
+                    <select id="tl-mode" aria-label="时间统计方式">
+                        <option value="cumulative">累计分布</option>
+                        <option value="monthly">当期新增</option>
+                    </select>
+                    <select id="tl-speed" aria-label="播放倍速">
+                        <option value="0.5">0.5x</option>
+                        <option value="1" selected>1x</option>
+                        <option value="2">2x</option>
+                    </select>
+                    <button type="button" id="tl-all" class="tl-all-btn is-active">全部</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 右侧统计面板 -->
+        <aside class="analytics-panel" aria-label="空间统计与图表联动面板">
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">校内工单</span>
+                    <strong id="kpi-total" class="kpi-value">—</strong>
+                    <small id="kpi-total-sub" class="kpi-sub">加载中</small>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">未解决工单</span>
+                    <strong id="kpi-open" class="kpi-value is-warn">—</strong>
+                    <small id="kpi-open-sub" class="kpi-sub">待处理 + 处理中</small>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">平均故障密度</span>
+                    <strong id="kpi-density" class="kpi-value">—</strong>
+                    <small id="kpi-density-sub" class="kpi-sub">件/公顷</small>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">重点巡检分区</span>
+                    <strong id="kpi-hotspot" class="kpi-value is-accent">—</strong>
+                    <small id="kpi-hotspot-sub" class="kpi-sub">按当前专题指标</small>
+                </div>
+            </div>
+
+            <section class="panel-card">
+                <header class="panel-card-header">
+                    <h2 id="rank-chart-title">分区故障排行</h2>
+                    <span class="panel-hint">点击柱条联动定位地图</span>
+                </header>
+                <div id="chart-zone-rank" class="analysis-chart chart-rank" role="img" aria-label="分区故障排行图"></div>
+            </section>
+
+            <section class="panel-card">
+                <header class="panel-card-header">
+                    <h2>故障类别分布</h2>
+                    <span id="category-chart-scope" class="panel-hint">全校口径</span>
+                </header>
+                <div id="chart-category" class="analysis-chart chart-donut" role="img" aria-label="故障类别分布图"></div>
+            </section>
+
+            <section class="panel-card">
+                <header class="panel-card-header">
+                    <h2>月度故障演变趋势</h2>
+                    <span class="panel-hint">点击柱条跳转月份</span>
+                </header>
+                <div id="chart-monthly" class="analysis-chart chart-trend" role="img" aria-label="月度故障演变趋势图"></div>
+            </section>
+
+            <section class="panel-card panel-table-card">
+                <header class="panel-card-header">
+                    <h2>功能分区统计明细</h2>
+                    <span class="panel-hint">按 unit_id 聚合 · 含 U0 未分区</span>
+                </header>
+                <div class="zone-table-wrap">
+                    <table id="zone-stats-table" class="zone-table">
+                        <thead>
+                            <tr>
+                                <th>分区</th>
+                                <th>面积(ha)</th>
+                                <th>工单</th>
+                                <th>未解决</th>
+                                <th>密度(件/ha)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="zone-stats-tbody"></tbody>
+                    </table>
+                </div>
+                <p id="review-sliver-note" class="sliver-note"></p>
+            </section>
+        </aside>
+    </main>
+
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script src="js/issue-common.js"></script>
+    <script src="js/vendor/echarts.common-5.6.0.min.js"></script>
+    <script src="js/analysis-demo-data.js"></script>
+    <script src="js/spatial-analysis.js"></script>
+    <script src="js/timeline.js"></script>
+</body>
+
+</html>

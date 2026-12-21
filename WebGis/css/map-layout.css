@@ -1,0 +1,115 @@
+/* 巡检工作区。小屏地图置顶，表单在下方单独滚动。 */
+body {font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:#eef3f7}
+.platform-name {display:flex;align-items:center;gap:12px}
+.platform-name:before {content:"";width:30px;height:30px;background:#175e98;clip-path:polygon(0 14%,31% 0,31% 84%,0 100%,0 14%,38% 2%,63% 17%,63% 100%,38% 85%,38% 2%,70% 17%,100% 0,100% 84%,70% 100%,70% 17%)}
+.sidebar {display:flex;flex-direction:column;gap:0;padding:20px;scrollbar-width:thin}
+.sidebar>* {flex:none}
+.sidebar h1 {font-size:21px;margin-bottom:12px}
+.sidebar h2 {font-size:14px;margin:10px 0}
+.sidebar .pick-heading {padding-top:18px;border-top:1px solid #dbe4eb}
+#location-notice {background:#fff8e9;color:#845012;border:0;border-left:3px solid #e6ab43;line-height:1.65;margin-bottom:4px}
+#coord-panel {font-size:13px;line-height:1.6}
+.coord-spatial-summary:empty {display:none}
+#report-btn,#submit-issue,.fic-actions .btn-primary {background:#175f9c;border-color:#175f9c}
+#report-btn:hover,#submit-issue:hover,.fic-actions .btn-primary:hover {background:#104976}
+.status-card {padding:12px;cursor:pointer}
+.status-card:focus-visible,.search-result-item:focus-visible {outline:2px solid #1b68b5;outline-offset:-2px}
+.status-card span {font-size:13px}
+.status-card strong {font-size:22px}
+.status-card span:before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--dot,#2472ba)}
+[data-status=pending] {--dot:#e74c3c}
+[data-status=processing] {--dot:#ed9819}
+[data-status=resolved] {--dot:#219164}
+.sidebar .status-item,.sidebar h2.mt-3 {display:none}
+.stats-heading:after {content:"点击卡片筛选";color:#61788c;font-size:12px;font-weight:400}
+#map.pure-vector-bg {background-color:#f0f5f5;background-image:radial-gradient(#cedddd .8px,transparent .9px);background-size:18px 18px}
+.search-input-row {padding:9px 12px}
+#campus-search-input {font-size:14px}
+.search-tabs {padding:5px}
+.map-search-box,.layer-popover,.map-toolbar,#feature-info-card {box-shadow:0 3px 14px #1c425a18;border:1px solid #c2d1dc}
+.map-tool-btn {font-size:13px;min-height:34px}
+.layer-popover {z-index:950;max-height:calc(100% - 24px);width:min(300px,calc(100% - 86px));scrollbar-width:thin}
+.layer-row {padding-block:7px}
+.layer-opacity-row {gap:6px}
+.layer-group-body {padding-inline:5px}
+#feature-info-card {max-height:calc(100% - 115px);overflow:auto;right:80px}
+#measure-hint {max-width:94%;white-space:normal;text-align:center;border-radius:10px;width:max-content}
+#map-status-bar {pointer-events:none}
+#tile-message {color:#92400e}
+#report-form {scroll-margin-top:8px}
+#map-stage:fullscreen {height:100vh;width:100vw}
+@media(max-width:960px) {
+    .sidebar {padding:12px;width:246px}
+    .map-search-box {width:min(310px,calc(100% - 138px))}
+    #feature-info-card {right:72px}
+}
+@media(max-width:760px) {
+    .app-main {flex-direction:column-reverse;padding:6px;gap:6px}
+    #map-stage {flex:1 1 auto;min-height:0;height:auto}
+    .sidebar {width:100%;height:clamp(140px,27dvh,255px);padding:10px 14px}
+    .sidebar:has(#report-form:not([hidden])) {height:48dvh}
+    .sidebar h1 {display:none}
+    .sidebar .pick-heading {order:-5;margin:0 0 5px;border:0;padding:0}
+    #coord-panel {order:-4;padding:4px 8px}
+    #coord-spatial-summary {order:-3}
+    #report-btn {order:-2}
+    #report-form {order:-1}
+    .status-panel {grid-template-columns:repeat(4,1fr)}
+    .status-card {padding:6px 4px;text-align:center}
+    .status-card span {font-size:12px}
+    .status-card span:before {margin-right:3px;width:6px;height:6px}
+    .sidebar:has(#report-form:not([hidden])) #report-btn {display:none}
+    .platform-header {padding:7px 14px 0;gap:4px;min-height:auto}
+    .platform-name {font-size:16px;gap:7px}
+    .platform-name:before {width:21px;height:21px}
+    .map-search-box {left:8px;top:8px;width:calc(100% - 16px);z-index:920}
+    .map-search-box.has-results {z-index:955}
+    .map-toolbar {top:92px;right:7px;max-height:calc(100% - 107px);overflow:auto;gap:2px;padding:3px;scrollbar-width:thin}
+    .map-tool-btn {font-size:12px;padding:5px 7px;flex:none}
+    #campus-search-input {font-size:16px}
+    #campus-search-results {max-height:min(280px,calc(45dvh - 58px))}
+    #map .leaflet-top {top:84px}
+    .layer-popover {top:8px;right:62px;width:calc(100% - 70px);max-height:calc(100% - 16px)}
+    #feature-info-card {left:8px;right:auto;bottom:10px;width:calc(100% - 70px);max-width:320px;max-height:44%;padding:9px}
+    #measure-hint {bottom:18px;font-size:12px;max-width:70%}
+    #hover-coord {display:none}
+    #map-status-bar {padding:3px 6px}
+    #map-stage:has(#feature-info-card.visible) #map-status-bar {display:none}
+    .fic-row {font-size:12px}
+    .fic-body {margin:3px 0 6px}
+}
+@media(max-height:510px) {
+    .map-toolbar {overflow:auto;max-height:calc(100% - 110px)}
+    #campus-search-results {max-height:28vh}
+}
+
+/* 阻止浮层遮挡搜索结果与量测工具。 */
+#feature-info-card {z-index:1005}
+.map-search-box.has-results {z-index:1010}
+.layer-popover {z-index:1015}
+#report-form[hidden] {display:none}
+.report-actions button {font-size:14px;padding-inline:6px}
+.report-actions #cancel-report {flex:0 0 30%}
+#location-notice {margin-top:8px}
+.map-tool-btn:focus-visible,.search-tab:focus-visible {outline:2px solid #206bc4}
+@media(max-width:760px) {
+    #map-stage:has(#feature-info-card.visible) .leaflet-bottom {visibility:hidden}
+    #map-stage:has(#feature-info-card.visible) .leaflet-control-attribution {visibility:visible}
+    #feature-info-card {bottom:20px}
+    #map-stage:has(.map-search-box.has-results) #feature-info-card {display:none}
+    .sidebar:has(#report-form:not([hidden])) {height:min(48dvh,calc(100% - 225px))}
+    .sidebar:has(#report-form:not([hidden])) .pick-heading {display:none}
+}
+@media(max-height:460px) and (orientation:landscape) {
+    .app-main {flex-direction:row;padding:4px;gap:4px}
+    .sidebar,.sidebar:has(#report-form:not([hidden])) {height:100%;width:34%;min-width:185px}
+    .status-panel {grid-template-columns:repeat(2,1fr)}
+    .platform-header {flex-direction:row;gap:12px;min-height:36px;padding:0 8px}
+    .platform-header .platform-name {font-size:13px}
+    .platform-header nav {gap:10px}
+    .platform-header nav a {font-size:13px}
+    .map-toolbar {top:6px;max-height:calc(100% - 12px)}
+    .map-search-box {width:calc(100% - 110px);left:48px}
+    #map .leaflet-top {top:0}
+    #feature-info-card {max-height:calc(100% - 115px)}
+}
