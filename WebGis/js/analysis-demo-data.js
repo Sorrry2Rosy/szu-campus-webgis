@@ -1,5 +1,5 @@
 /* ==========================================================
-   analysis-demo-data.js — 教学模拟演练工单数据集（72条，2026-07 ~ 2026-12）
+   analysis-demo-data.js — 教学演练工单数据集（72条，2026-07 ~ 2026-12）
    说明：
      - 本文件仅用于《GIS网络开发》课程前端空间统计与时空动画演示；
      - 不代表深圳大学真实设施故障分布或真实维修记录；
@@ -10,7 +10,7 @@
 (function () {
     'use strict';
 
-    // 72 条教学模拟工单：
+    // 72 条教学样本工单：
     // Z17:18, Z10:14, Z14:11, Z6:7(小面积高密度), Z7:7, Z15:5, Z13:4, U0:6
     // 月份分布：2026-07:9, 2026-08:10, 2026-09:17(开学季高峰), 2026-10:13, 2026-11:12, 2026-12:11
     const RAW_SEED = [
@@ -111,12 +111,18 @@
         return RAW_SEED.map(function (item, idx) {
             const hour = 8 + (idx * 3) % 13;
             const min = (idx * 17) % 60;
+            const assigned = item.st !== 'pending' || item.day % 2 === 0;
+            const teams = {
+                campus_lighting:'照明维修组', campus_road:'道路维修组', dorm_property:'宿舍维修组',
+                water_electric:'水电维修组', campus_network:'网络保障组', teaching_equipment:'教学设备组'
+            };
             return {
                 id: 9001 + idx,
                 title: item.title,
                 category: item.cat,
                 service_category: item.svc,
-                status: item.st,
+                status: assigned ? item.st : "unassigned",
+                assignee: assigned ? (teams[item.svc] || "综合设施维修组") : "",
                 lat: item.lat,
                 lng: item.lng,
                 location_desc: item.loc,

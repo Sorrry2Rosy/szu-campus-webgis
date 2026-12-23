@@ -14,6 +14,40 @@ class Candidate(TypedDict):
     latitude: float
 
 
+def find_nearby_postgis(db, longitude: float, latitude: float, radius_m: float, category: str) -> list[dict]:
+    """PostGIS geography 球面米制距离查重；ST_DWithin 使用 issues 上的 GiST 表达式索引。"""
+    rows = db.execute(
+        """
+        SELECT id, category, status, longitude, latitude, owner_id, assignee_id,
+               ST_Distance(
+                   ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography,
+                   ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
+               ) AS distance_m
+        FROM issues
+        WHERE category = %s
+          AND status IN ('unassigned', 'pending', 'processing')
+          AND ST_DWithin(
+              ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography,
+              ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography,
+              %s
+          )
+        ORDER BY distance_m, id
+        """,
+        (longitude, latitude, category, longitude, latitude, radius_m),
+    )
+    return [
+        {
+            "id": row["id"],
+            "category": row["category"],
+            "status": row["status"],
+            "owner_id": row["owner_id"],
+            "assignee_id": row["assignee_id"],
+            "distance_m": round(float(row["distance_m"]), 2),
+        }
+        for row in rows.fetchall()
+    ]
+
+
 def find_nearby(
     longitude: float,
     latitude: float,

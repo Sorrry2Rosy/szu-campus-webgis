@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>深大校园设施巡检平台</title>
+    <title>深大后勤设施巡检平台</title>
 
     <!-- Leaflet 地图样式（本地离线化，秒开无海外CDN依赖） -->
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -14,20 +14,21 @@
     <link rel="stylesheet" href="vendor/leaflet-markercluster/MarkerCluster.css">
     <link rel="stylesheet" href="vendor/leaflet-markercluster/MarkerCluster.Default.css">
 
-    <link rel="stylesheet" href="css/issues.css">
-    <link rel="stylesheet" href="css/map.css">
-    <link rel="stylesheet" href="css/map-layout.css">
+    <link rel="stylesheet" href="css/issues.css?v=worker-workflow-1">
+    <link rel="stylesheet" href="css/map.css?v=active-map-1">
+    <link rel="stylesheet" href="css/map-layout.css?v=admin-location-1">
 </head>
 
 <body>
 
     <!-- 一、顶部导航栏 -->
     <header class="platform-header">
-        <span class="platform-name">深大校园设施巡检平台</span>
+        <span class="platform-name">深大后勤设施巡检平台</span>
         <nav aria-label="主导航">
-            <a href="index.html" aria-current="page">巡检地图</a>
+            <a href="dashboard.html">工作台</a>
+            <a href="index.html" data-inspector-only aria-current="page">维修地图</a>
             <a href="issues.html">工单管理</a>
-            <a href="analysis.html">空间分析</a>
+            <a data-admin-only hidden href="analysis.html">空间分析</a>
         </nav>
     </header>
 
@@ -36,25 +37,39 @@
 
         <!-- 左侧边栏：聚焦核心业务（统计 → 选点报修 → 状态筛选） -->
         <aside class="sidebar">
-            <h1>校园巡检</h1>
+            <h1>后勤巡检</h1>
             <p id="location-notice" role="status" hidden></p>
+            <section id="admin-location-card" hidden>
+                <h2 id="admin-location-title"></h2>
+                <p id="admin-location-status"></p>
+                <p id="admin-location-address"></p>
+                <a id="admin-location-return" href="issues.html">查看工单详情 →</a>
+            </section>
 
             <!-- 工单统计面板 -->
             <h2 class="stats-heading">工单统计</h2>
             <div class="status-panel">
                 <div class="status-card stats-filter" data-status="all">
-                    <span>工单总数</span>
+                    <span id="map-total-label">我的任务</span>
                     <strong id="total-count">0</strong>
                 </div>
-                <div class="status-card stats-filter" data-status="pending">
+                <div class="status-card stats-filter" data-status="unassigned" data-admin-only hidden>
+                    <span>待分配</span>
+                    <strong id="unassigned-count">0</strong>
+                </div>
+                <div class="status-card stats-filter" data-status="waiting" data-inspector-only>
+                    <span>待维修</span>
+                    <strong id="waiting-count">0</strong>
+                </div>
+                <div class="status-card stats-filter" data-status="pending" data-admin-only hidden>
                     <span>待处理</span>
                     <strong id="pending-count">0</strong>
                 </div>
                 <div class="status-card stats-filter" data-status="processing">
-                    <span>处理中</span>
+                    <span id="map-processing-label">维修中</span>
                     <strong id="processing-count">0</strong>
                 </div>
-                <div class="status-card stats-filter" data-status="resolved">
+                <div class="status-card stats-filter" data-status="resolved" data-admin-only hidden>
                     <span>已完成</span>
                     <strong id="resolved-count">0</strong>
                 </div>
@@ -72,9 +87,9 @@
 
             <!-- 智能报修面板 (A4.2 / A4.3) -->
             <div id="report-form" hidden>
-                <h5>设施故障智能上报</h5>
+                <h5>故障登记</h5>
 
-                <label for="service-category">故障/服务类别</label>
+                <label for="service-category">问题类别</label>
                 <select id="service-category" class="form-select">
                     <option value="campus_lighting">校园公共照明（路灯）</option>
                     <option value="campus_road">道路及附属设施</option>
@@ -85,36 +100,33 @@
                     <option value="teaching_equipment">教学多媒体设备（投影/电脑）</option>
                 </select>
 
-                <label class="emergency-toggle" for="issue-emergency">
-                    <input type="checkbox" id="issue-emergency">
-                    <span>紧急/危险情况（爆管/跳闸/困人/消防）</span>
-                </label>
-
-                <div class="report-section-title">空间位置识别</div>
-                <div id="spatial-context-box" class="spatial-box"></div>
-
-                <div class="report-section-title">推荐报修渠道</div>
-                <div id="emergency-banner" class="emergency-banner" hidden></div>
-                <div id="channel-recommend-box" class="recommend-box"></div>
-
-                <div class="report-section-title">重复工单检测（20m）</div>
-                <div id="nearby-result" role="status" aria-live="polite" class="nearby-box">提交时自动检测 20m 内同类未解决工单</div>
-
-                <div class="report-section-title">工单信息（教学模拟）</div>
-                <label for="issue-source">问题来源</label>
-                <select id="issue-source" class="form-select">
-                    <option value="inspection">巡检登记</option>
-                    <option value="student">师生上报</option>
+                <div class="report-section-title">工单信息</div>
+                <label for="issue-priority">紧急程度</label>
+                <select id="issue-priority" class="form-select">
+                    <option value="normal">一般</option><option value="high">较急</option><option value="urgent">紧急</option>
                 </select>
-
+                <label for="issue-photo">现场照片（选填）</label>
+                <input id="issue-photo" type="file" accept="image/*" class="form-control">
+                <img id="photo-preview" alt="现场照片预览" hidden style="max-width:100%;max-height:160px;object-fit:contain">
+                <button type="button" id="photo-remove" class="btn btn-outline-secondary btn-sm" hidden>移除照片</button>
+                <p id="photo-status" role="status"></p>
                 <label for="issue-title">工单标题</label>
-                <input type="text" id="issue-title" maxlength="120" class="form-control" placeholder="请输入问题标题">
+                <input type="text" id="issue-title" maxlength="120" class="form-control" placeholder="一句话描述问题，如：汇文楼东门路灯不亮">
 
                 <label for="issue-description">问题描述</label>
-                <textarea id="issue-description" maxlength="2000" class="form-control" rows="3" placeholder="请详细描述遇到的问题"></textarea>
+                <textarea id="issue-description" maxlength="2000" class="form-control" rows="2" placeholder="补充现场情况，方便维修人员判断"></textarea>
 
-                <label for="issue-location">位置描述（自动建议，可修改）</label>
+                <label for="issue-location">空间位置（自动建议，可修改）</label>
                 <input id="issue-location" maxlength="200" class="form-control" placeholder="例如：汇文楼东门">
+
+                <label for="issue-source-display">问题来源</label>
+                <input id="issue-source" type="hidden" value="inspection">
+                <input id="issue-source-display" class="form-control" value="巡检登记" readonly>
+
+                <div class="report-section-title">空间位置识别结果</div>
+                <div id="spatial-context-box" class="spatial-box"></div>
+
+                <div id="nearby-result" role="status" aria-live="polite" class="nearby-box"></div>
 
                 <div class="report-actions">
                     <button type="button" id="cancel-report" class="btn btn-outline-secondary">取消</button>
@@ -124,35 +136,41 @@
 
             <!-- 工单状态快捷筛选 -->
             <h2 class="mt-3">按状态筛选</h2>
-            <div class="status-item status-filter" data-status="pending">
-                <span class="badge text-bg-danger">待处理</span>
+            <div class="status-item status-filter" data-status="unassigned" data-admin-only hidden>
+                <span class="badge text-bg-danger">待分配</span>
+                <span>unassigned</span>
+            </div>
+            <div class="status-item status-filter" data-status="waiting" data-inspector-only>
+                <span class="badge text-bg-danger">待维修</span>
+            </div>
+            <div class="status-item status-filter" data-status="pending" data-admin-only hidden>
+                <span class="badge text-bg-primary">待处理</span>
                 <span>pending</span>
             </div>
             <div class="status-item status-filter" data-status="processing">
-                <span class="badge text-bg-warning">处理中</span>
+                <span class="badge text-bg-warning" id="map-processing-filter-label">维修中</span>
                 <span>processing</span>
             </div>
-            <div class="status-item status-filter" data-status="resolved">
+            <div class="status-item status-filter" data-status="resolved" data-admin-only hidden>
                 <span class="badge text-bg-success">已完成</span>
                 <span>resolved</span>
             </div>
         </aside>
 
         <!-- 右侧地图舞台 -->
-        <section id="map-stage" aria-label="校园巡检地图区域">
+        <section id="map-stage" aria-label="校园设施巡检地图区域">
             <div id="map"></div>
 
             <!-- 悬浮校园地点搜索框 (A3.1) -->
             <div id="map-search-box" class="map-search-box">
                 <div class="search-input-row">
                     <span class="search-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></span>
-                    <input type="text" id="campus-search-input" aria-label="搜索校园地点" placeholder="搜索建筑、地名或设施（如汇文楼）" autocomplete="off">
+                    <input type="text" id="campus-search-input" aria-label="搜索校园地点" placeholder="搜索建筑或设施（如汇文楼）" autocomplete="off">
                     <button type="button" id="campus-search-clear" title="清除搜索">×</button>
                 </div>
                 <div class="search-tabs" role="group" aria-label="搜索范围">
                     <button type="button" class="search-tab active" data-kind="all">全部</button>
                     <button type="button" class="search-tab" data-kind="building">建筑</button>
-                    <button type="button" class="search-tab" data-kind="place">地名</button>
                     <button type="button" class="search-tab" data-kind="facility">设施</button>
                 </div>
                 <div id="campus-search-results"></div>
@@ -214,13 +232,15 @@
     <script src="vendor/leaflet-markercluster/leaflet.markercluster.js"></script>
 
     <!-- 四、项目模块化脚本（按依赖顺序加载） -->
-    <script src="js/issue-common.js"></script>
+    <script src="js/issue-common.js?v=location-compact-1"></script>
+    <script src="js/campus-utils.js"></script>
     <script src="js/map-layers.js"></script>
-    <script src="js/map-buffer.js"></script>
-    <script src="js/map-search.js"></script>
+    <script src="js/map-buffer.js?v=worker-workflow-1"></script>
+    <script src="js/map-search.js?v=combined-places-2"></script>
     <script src="js/map-tools.js"></script>
-    <script src="js/map-report.js"></script>
-    <script src="js/map.js"></script>
+    <script src="js/map-report.js?v=public-area-1"></script>
+    <script src="js/map.js?v=admin-location-1"></script>
+    <script src="js/navigation.js"></script>
 
 </body>
 

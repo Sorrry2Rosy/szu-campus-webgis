@@ -161,7 +161,7 @@
                 })
             });
 
-            const statusText = typeof getStatusName === 'function' ? getStatusName(item.status) : item.status;
+            const statusText = typeof displayStatusName === 'function' ? displayStatusName(item.status) : item.status;
             const catCode = item.category || (issueMeta && issueMeta.category) || '';
             const catText = typeof getCategoryName === 'function' && catCode ? getCategoryName(catCode) : '';
             const titleText = item.title || (issueMeta && issueMeta.title) || '疑似重复工单';

@@ -50,7 +50,7 @@ def register(payload: AccountCredentials, db: AccountsDb):
             INSERT INTO accounts (username, password_hash)
             VALUES (%s, %s)
             ON CONFLICT (username) DO NOTHING
-            RETURNING id, username, created_at
+            RETURNING id, username, created_at, role
             """,
             (payload.username, hashed),
         ).fetchone()
@@ -63,7 +63,7 @@ def register(payload: AccountCredentials, db: AccountsDb):
 def login(payload: AccountCredentials, db: AccountsDb, response: Response):
     with db.transaction():
         account = db.execute(
-            "SELECT id, username, created_at, password_hash FROM accounts WHERE username = %s",
+            "SELECT id, username, created_at, role, password_hash FROM accounts WHERE username = %s",
             (payload.username,),
         ).fetchone()
         stored_hash = account["password_hash"] if account else DUMMY_HASH
@@ -87,7 +87,7 @@ def login(payload: AccountCredentials, db: AccountsDb, response: Response):
         "access_token": token,
         "token_type": "bearer",
         "expires_in": SESSION_SECONDS,
-        "account": {field: account[field] for field in ("id", "username", "created_at")},
+        "account": {field: account[field] for field in ("id", "username", "created_at", "role")},
     }
 
 
@@ -95,7 +95,7 @@ def login(payload: AccountCredentials, db: AccountsDb, response: Response):
 def current_account(digest: SessionDigest, db: AccountsDb, response: Response):
     account = db.execute(
         """
-        SELECT a.id, a.username, a.created_at
+        SELECT a.id, a.username, a.created_at, a.role
         FROM accounts a
         JOIN account_sessions s ON s.account_id = a.id
         WHERE s.token_hash = %s AND s.expires_at > now()
@@ -106,6 +106,18 @@ def current_account(digest: SessionDigest, db: AccountsDb, response: Response):
         raise unauthorized()
     response.headers["Cache-Control"] = "no-store"
     return account
+
+
+def require_account(digest: SessionDigest, db: AccountsDb):
+    account = db.execute('''SELECT a.id,a.username,a.role,a.created_at FROM accounts a
+        JOIN account_sessions s ON s.account_id=a.id WHERE s.token_hash=%s AND s.expires_at>now()''',
+        (digest,)).fetchone()
+    if account is None:
+        raise unauthorized()
+    return account
+
+
+CurrentUser = Annotated[dict, Depends(require_account)]
 
 
 @router.post("/logout", status_code=204)

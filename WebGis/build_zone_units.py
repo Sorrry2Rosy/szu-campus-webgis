@@ -45,7 +45,7 @@ def build():
         elif ids:
             code, label, state = "R" + key, "归属待核", "review"
         else:
-            code, label, state = "U0", "校内未分区", "unassigned"
+            code, label, state = "U0", "公共服务与开放空间", "unassigned"
         props = dict(unit_id=code, status=state, name=label, source_ids=key,
                      zone_id=ids[0] if len(ids) == 1 else None, area_m2=round(geom.area, 4))
         features.append(dict(type="Feature", properties=props, geometry=mapping(transform(geom, BACK.transform, interleaved=False))))

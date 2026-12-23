@@ -176,7 +176,8 @@ Remove-Variable campusPassword,campusPasswordEncoded
 | 方法 | 路径 | 请求和结果 |
 | --- | --- | --- |
 | GET | `/api/health` | 返回 `{"status":"ok"}` |
-| GET | `/api/issues` | 可用 `status` 和 `category` 组合筛选，返回按编号倒序的数组 |
+| GET | `/api/issues` | 可用 `status` 和 `category` 组合筛选，维修员默认查询分配给自己的工单，`scope=reported` 查询本人上报 |
+| GET | `/api/workers` | 管理员查询可派单维修员账号（id 和 username） |
 | POST | `/api/issues` | 创建工单，返回完整工单和新 `id`，HTTP 201 |
 | GET | `/api/issues/{id}` | 返回指定工单 |
 | PATCH | `/api/issues/{id}` | 接收要修改的字段，返回更新后的工单 |
@@ -205,6 +206,7 @@ Remove-Variable campusPassword,campusPasswordEncoded
 - 初始类别使用 `light`（路灯）、`road`（道路）、`facility`（公共设施）。扩展类别使用小写代码，首字符为字母，后续允许字母、数字、下划线或连字符，最长 40 字符。
 - `source` 默认 `student`，巡检登记用 `inspection`。`is_mock` 默认 `true`，创建后保留该标记。
 - `location_description` 可填写位置描述，`facility_id` 可关联设施。详情还会返回 `id`、`status`、`note`、`created_at`、`updated_at`。时间采用 ISO 8601 UTC。
+- `reporter_contact` 为工单上报人的可选联系方式（电话或邮箱，最多 120 字符），存于业务库 `issues` 表，默认空白。创建工单可提供该字段，后续由管理员修改，仅在具备该工单访问权限时返回；与维修员账号资料分开存储。
 
 **GET `/api/issues?status=pending&category=light`** 返回待处理的路灯工单数组。无结果时为 `[]`。
 
@@ -219,7 +221,7 @@ Remove-Variable campusPassword,campusPasswordEncoded
 }
 ```
 
-状态依次为 `pending` → `processing` → `resolved`，重复提交当前状态有效。工单更新会刷新 `updated_at`。省略 `note` 会保留原值，传空字符串可清空备注。传 `{"facility_id":null}` 可解除设施关联。
+新工单状态为 `unassigned`；管理员通过 `{"assignee_id": 维修员账户编号}` 分配后进入 `pending`，维修员可依次推进为 `processing`、`resolved`。已开工的任务不可改派。完工时需填写 `note`，可提交 `completion_photo_jpeg`（Base64 JPEG，不超过 1 MB），通过 `GET /api/issues/{id}/completion-photo` 查看。工单更新会刷新 `updated_at`。传 `{"facility_id":null}` 可解除设施关联。
 
 ### 查重
 

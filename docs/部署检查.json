@@ -1,0 +1,25 @@
+{
+  "health": {
+    "status": "ok"
+  },
+  "demo_user_one": {
+    "visible_issues": 72,
+    "role": "user"
+  },
+  "same_filter_totals": [
+    72,
+    72,
+    72,
+    72
+  ],
+  "demo_user_two": {
+    "visible_issues": 0,
+    "role": "user"
+  },
+  "demo_admin": {
+    "visible_issues": 78,
+    "role": "admin"
+  },
+  "frontend_source_matches_D_drive": true,
+  "navigation_status": 200
+}

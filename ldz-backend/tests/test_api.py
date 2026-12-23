@@ -22,6 +22,17 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.databases = Databases(self.isolated_schema(TEST_BUSINESS), self.isolated_schema(TEST_ACCOUNTS))
         self.client = await self.open_client()
+        self.admin_headers = {}
+        if 'test_account_registration' not in self._testMethodName:
+            credentials = {'username':'test_admin', 'password':'test-only-password!'}
+            await self.client.post('/api/auth/register', json=credentials)
+            with connection(self.databases.accounts) as db:
+                db.execute("UPDATE accounts SET role='admin' WHERE username='test_admin'")
+            data = (await self.client.post('/api/auth/login', json=credentials)).json()
+            self.admin_headers = {'Authorization': 'Bearer ' + data['access_token']}
+            self.client.headers.update(self.admin_headers)
+            worker = await self.client.post('/api/auth/register', json={'username':'test_worker','password':'test-only-password!'})
+            self.worker_id = worker.json()['id']
 
     def isolated_schema(self, dsn):
         name = "test_" + uuid4().hex
@@ -33,12 +44,12 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                 db.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(name)))
 
         self.addCleanup(cleanup)
-        return make_conninfo(dsn, options=f"-c search_path={name}")
+        return make_conninfo(dsn, options=f"-c search_path={name},public")
 
     async def open_client(self):
         app = create_app(self.databases)
         await self.enterAsyncContext(app.router.lifespan_context(app))
-        return await self.enterAsyncContext(httpx.AsyncClient(
+        return await self.enterAsyncContext(httpx.AsyncClient(headers=getattr(self, 'admin_headers', {}),
             transport=httpx.ASGITransport(app=app), base_url="http://testserver"
         ))
 
@@ -52,6 +63,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             "latitude": 22.5325,
             "source": "student",
             "is_mock": True,
+            "duplicate_confirmed": True,
             **changes,
         }
 
@@ -62,13 +74,17 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_create_filter_update_restart_and_delete(self):
         issue = await self.create_issue(source="inspection")
-        self.assertEqual(issue["status"], "pending")
+        self.assertEqual(issue["status"], "unassigned")
         self.assertTrue(issue["is_mock"])
         await self.create_issue(category="road")
         path = f"/api/issues/{issue['id']}"
-        listed = await self.client.get("/api/issues", params={"status": "pending", "category": "light"})
+        listed = await self.client.get("/api/issues", params={"status": "unassigned", "category": "light"})
         self.assertEqual(listed.json(), [issue])
 
+        denied = await self.client.patch(path, json={"status": "processing"})
+        self.assertEqual(denied.status_code, 409, denied.text)
+        assigned = await self.client.patch(path, json={"assignee_id": self.worker_id})
+        self.assertEqual(assigned.json()["status"], "pending")
         update = await self.client.patch(
             path, json={"status": "processing", "description": "确认灯具损坏", "note": "已安排检查"}
         )
@@ -128,10 +144,13 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         await self.create_issue(latitude=22.53268069754885)
         await self.create_issue(category="road")
         done = await self.create_issue()
+        for item in (inside, done):
+            r = await self.client.patch(f"/api/issues/{item['id']}", json={"assignee_id": self.worker_id})
+            self.assertEqual(r.status_code, 200, r.text)
         for issue_id, status in (
             (inside["id"], "processing"), (done["id"], "processing"), (done["id"], "resolved"),
         ):
-            response = await self.client.patch(f"/api/issues/{issue_id}", json={"status": status})
+            response = await self.client.patch(f"/api/issues/{issue_id}", json={"status": status, "note": "模拟维修完成"})
             self.assertEqual(response.status_code, 200, response.text)
 
         params = {"lng": 113.9301, "lat": 22.5325, "category": "light"}
@@ -151,14 +170,14 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_demo_facilities_statistics_and_repeat_initialization(self):
         self.assertEqual((await self.client.get("/api/stats/issues")).json(), {
-            "total": 0, "by_status": {"pending": 0, "processing": 0, "resolved": 0}, "by_category": {},
+            "total": 0, "by_status": {"unassigned": 0, "pending": 0, "processing": 0, "resolved": 0}, "by_category": {},
         })
         self.assertTrue(seed_demo(self.databases.business))
         self.assertFalse(seed_demo(self.databases.business))
         stats = await self.client.get("/api/stats/issues")
         self.assertEqual(stats.json(), {
             "total": 5,
-            "by_status": {"pending": 3, "processing": 1, "resolved": 1},
+            "by_status": {"unassigned": 2, "pending": 1, "processing": 1, "resolved": 1},
             "by_category": {"light": 4, "road": 1},
         })
         facilities = (await self.client.get("/api/facilities")).json()
@@ -194,7 +213,8 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         registered = await self.client.post("/api/auth/register", json=credentials)
         self.assertEqual(registered.status_code, 201, registered.text)
         account = registered.json()
-        self.assertEqual(set(account), {"id", "username", "created_at"})
+        self.assertEqual(set(account), {"id", "username", "created_at", "role"})
+        self.assertEqual(account['role'], 'user')
         self.assertEqual(account["username"], "demo_user")
 
         duplicate = await self.client.post(

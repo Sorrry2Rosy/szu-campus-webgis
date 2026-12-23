@@ -3,36 +3,53 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>工单管理 · 深大校园设施巡检平台</title>
-    <link rel="stylesheet" href="css/issues.css">
-    <script defer src="js/issue-common.js"></script>
+    <title>工单管理 · 深大后勤设施巡检平台</title>
+    <link rel="stylesheet" href="css/issues.css?v=ledger-newest-1">
+    <script defer src="js/issue-common.js?v=location-compact-1"></script>
     <script defer src="js/vendor/echarts.common-5.6.0.min.js"></script>
-    <script defer src="js/issue-charts.js"></script>
-    <script defer src="js/issues.js"></script>
+    <script defer src="js/issue-charts.js?v=worker-workflow-1"></script>
+    <script defer src="js/issue-detail.js?v=active-map-1"></script>
+    <script defer src="js/issues.js?v=worker-filter-1"></script>
 </head>
 <body class="ledger">
     <header class="platform-header">
-        <span class="platform-name">深大校园设施巡检平台</span>
+        <span class="platform-name">深大后勤设施巡检平台</span>
         <nav aria-label="主导航">
-            <a href="index.html">巡检地图</a>
+            <a href="dashboard.html">工作台</a>
+            <a href="index.html" data-inspector-only>维修地图</a>
             <a href="issues.html" aria-current="page">工单管理</a>
-            <a href="analysis.html">空间分析</a>
+            <a data-admin-only hidden href="analysis.html">空间分析</a>
         </nav>
     </header>
     <main class="ledger-main">
-        <h1>工单管理</h1>
+        <h1 id="ledger-heading">工单管理</h1>
         <form id="filters" role="search">
-            <label>搜索工单<input id="search" type="search" placeholder="输入编号、标题或描述"></label>
-            <label>问题类别<select id="category"><option value="">全部类别</option><option value="light">路灯</option><option value="road">道路</option><option value="facility">公共设施</option><option value="other">其他类别</option></select></label>
-            <label>处理状态<select id="status"><option value="">全部状态</option><option value="pending">待处理</option><option value="processing">处理中</option><option value="resolved">已完成</option></select></label>
+            <label>搜索工单<input id="search" type="search" placeholder="编号、标题、地点或负责人"></label>
+            <label>问题类别<select id="category"><option value="">全部类别</option><option value="campus_lighting">校园公共照明</option><option value="campus_road">道路及附属设施</option><option value="public_facility">公共服务设施</option><option value="dorm_property">宿舍设备与物业</option><option value="water_electric">水电及排水</option><option value="campus_network">校园网络服务</option><option value="teaching_equipment">教学多媒体设备</option><option value="other">其他类别</option></select></label>
+            <label>处理状态<select id="status"><option value="">全部状态</option><option value="active">未完成</option><option value="waiting">待维修</option><option value="unassigned" data-admin-only hidden>待分配</option><option value="pending" data-admin-only hidden>待处理</option><option value="processing" id="ledger-processing-option">维修中</option><option value="resolved">已完成</option></select></label>
+            <label>紧急程度<select id="priority"><option value="">全部</option><option value="urgent">紧急</option><option value="high">较急</option><option value="normal">一般</option></select></label>
+            <label data-admin-only hidden>分配情况<select id="assignment"><option value="">全部</option><option value="unassigned">未分配</option><option value="assigned">已分配</option></select></label>
+            <label data-admin-only hidden>维修员<select id="worker-filter"><option value="">全部维修员</option></select></label>
             <button type="reset" class="quiet">清除筛选</button>
         </form>
         <section class="summary-strip" aria-label="筛选结果概览">
-            <div><span>工单总数</span><strong id="summary-total">—</strong></div>
-            <div><span>待处理</span><strong id="summary-pending">—</strong></div>
-            <div><span>处理中</span><strong id="summary-processing">—</strong></div>
+            <div><span id="summary-total-label">我的任务</span><strong id="summary-total">—</strong></div>
+            <div data-admin-only hidden><span>待分配</span><strong id="summary-unassigned">—</strong></div>
+            <div><span id="summary-pending-label">待维修</span><strong id="summary-pending">—</strong></div>
+            <div><span id="summary-processing-label">维修中</span><strong id="summary-processing">—</strong></div>
             <div><span>已完成</span><strong id="summary-resolved">—</strong></div>
         </section>
+        <section class="records" aria-label="工单列表">
+            <header><h2>工单列表</h2><span id="count" role="status"></span><button type="button" id="refresh" class="quiet">刷新列表</button></header>
+            <div class="table-scroll">
+                <table>
+                    <thead><tr><th>编号</th><th>工单标题</th><th>类别</th><th>位置</th><th>紧急程度</th><th>维修负责人</th><th>状态</th><th>上报时间</th><th>操作</th></tr></thead>
+                    <tbody id="rows"></tbody>
+                </table>
+            </div>
+            <p id="message" role="status">正在加载工单…</p>
+        </section>
+        <details class="statistics-fold" data-admin-only hidden><summary>统计图表</summary>
         <div class="chart-grid">
             <section class="chart-card"><header><h2>工单上报趋势</h2><select id="trend-range" aria-label="上报趋势时间范围"><option value="7">近 7 天</option><option value="30">近 30 天</option></select></header>
                 <div class="chart" id="trend-chart" role="img" aria-label="工单上报趋势">正在加载工单…</div>
@@ -47,34 +64,8 @@
                 <div class="chart" id="comparison-chart" role="img" aria-label="各类别工单数量">正在加载工单…</div>
             </section>
         </div>
-        <section class="records" aria-label="工单列表">
-            <header><h2>工单列表</h2><span id="count" role="status"></span><button type="button" id="refresh" class="quiet">刷新列表</button></header>
-            <div class="table-scroll">
-                <table>
-                    <thead><tr><th>编号</th><th>工单标题</th><th>类别</th><th>状态</th><th>上报时间</th><th>操作</th></tr></thead>
-                    <tbody id="rows"></tbody>
-                </table>
-            </div>
-            <p id="message" role="status">正在加载工单…</p>
-        </section>
+        </details>
     </main>
-    <dialog id="details" aria-labelledby="detail-title">
-        <form method="dialog"><button aria-label="关闭详情" class="quiet">关闭</button></form>
-        <p id="detail-id"></p><h2 id="detail-title"></h2>
-        <dl id="detail-fields"></dl>
-        <fieldset id="edit-fields">
-            <label for="edit-description">修改问题描述</label>
-            <textarea id="edit-description" maxlength="2000" rows="3"></textarea>
-            <label for="edit-note">处理说明</label>
-            <textarea id="edit-note" maxlength="2000" rows="2"></textarea>
-            <div class="edit-actions">
-                <button class="quiet" id="save-issue">保存修改</button>
-                <button class="primary-action" id="advance-issue"></button>
-                <button class="quiet danger-action" id="delete-issue">删除模拟工单</button>
-            </div>
-        </fieldset>
-        <p id="edit-result" role="status"></p>
-        <a id="detail-map">地图定位</a>
-    </dialog>
+
 </body>
 </html>

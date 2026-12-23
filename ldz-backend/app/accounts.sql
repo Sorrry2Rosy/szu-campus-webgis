@@ -13,3 +13,6 @@ CREATE TABLE IF NOT EXISTS account_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_account_sessions_account_expiry
     ON account_sessions(account_id, expires_at);
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user'
+    CHECK (role IN ('user','admin'));

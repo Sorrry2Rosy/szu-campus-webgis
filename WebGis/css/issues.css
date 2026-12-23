@@ -1,9 +1,45 @@
 .platform-header { box-sizing:border-box; display:flex; flex-shrink:0; align-items:center; gap:clamp(22px,5vw,76px); min-height:64px; padding:0 24px; background:#fff; border-bottom:1px solid #dbe4eb; color:#194f83; font-family:system-ui,"Microsoft YaHei",sans-serif; }
-.platform-name { font-size:20px; font-weight:700; letter-spacing:.02em; }
+.platform-name { display:flex; align-items:center; gap:12px; font-size:20px; font-weight:700; letter-spacing:.02em; }
+.platform-name:before { content:""; width:30px; height:30px; flex-shrink:0; background:#175e98; clip-path:polygon(0 14%,31% 0,31% 84%,0 100%,0 14%,38% 2%,63% 17%,63% 100%,38% 85%,38% 2%,70% 17%,100% 0,100% 84%,70% 100%,70% 17%); }
 .platform-header nav { display:flex; align-self:stretch; gap:22px; }
 .platform-header nav a { display:flex; align-items:center; border-bottom:3px solid transparent; padding-top:3px; color:#516474; text-decoration:none; font-size:15px; }
 .platform-header nav a[aria-current] { color:#155993; border-color:#2873b4; font-weight:700; }
 .platform-header nav a:hover,.ledger a:hover,.ledger .title-link:hover { color:#134e80; text-decoration:underline; }
+
+/* 顶部账户条（由 issue-common.js 注入到 .platform-header） */
+.account-bar { margin-left:auto; display:flex; align-items:center; gap:10px; font-size:13px; color:#516474; white-space:nowrap; }
+.account-bar.is-floating { position:fixed; right:12px; bottom:12px; z-index:1200; padding:8px 12px; background:#fff; border:1px solid #cbd5e1; border-radius:12px; box-shadow:0 3px 16px #0002; }
+.account-label { color:#395467; max-width:200px; overflow:hidden; text-overflow:ellipsis; }
+.account-link { color:#155f99; text-decoration:none; }
+.account-link:hover { text-decoration:underline; }
+.account-action { padding:5px 12px; border:1px solid #185b93; border-radius:6px; background:#185b93; color:#fff; font:inherit; font-size:13px; line-height:1.3; cursor:pointer; white-space:nowrap; }
+.account-action:hover { background:#134b7a; }
+.account-action.is-logout { border-color:#c3d1db; background:#fff; color:#395467; }
+.account-action.is-logout:hover { background:#f1f5f8; }
+.account-inline-login { margin-left:2px; padding:3px 10px; border:1px solid #185b93; border-radius:5px; background:#185b93; color:#fff; font:inherit; font-size:13px; cursor:pointer; }
+.account-inline-login:hover { background:#134b7a; }
+.account-dialog { width:min(430px,92vw); border:1px solid #cbd5e1; border-radius:16px; padding:24px; color:#233746; font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif; }
+.account-dialog::backdrop { background:rgb(15 36 52 / 40%); }
+.account-dialog h2 { margin:0 0 8px; font-size:19px; color:#194f83; }
+.account-dialog p { margin:10px 0; }
+.account-dialog label { display:block; color:#49606e; font-size:13px; }
+.account-dialog input { display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border:1px solid #b9c9d5; border-radius:6px; font:inherit; font-size:15px; color:#213c50; background:#fff; }
+.account-dialog .account-help { margin:4px 0 10px; font-size:12px; color:#5b7284; }
+.account-dialog .account-status { min-height:1.4em; margin:8px 0; font-size:13px; color:#9a3627; }
+.account-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.account-actions button { padding:7px 12px; border:1px solid #b9c9d5; border-radius:6px; background:#fff; color:#264053; font:inherit; font-size:14px; cursor:pointer; }
+.account-actions button:hover { background:#f1f5f8; }
+.account-actions .account-primary { border-color:#185b93; background:#185b93; color:#fff; }
+.account-actions .account-primary:hover { background:#134b7a; }
+
+/* 账号信息页 */
+.profile-page { margin:0; background:#f5f8fa; color:#233746; font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif; display:flex; flex-direction:column; min-height:100vh; }
+.profile-card { width:min(760px,100%); box-sizing:border-box; margin:32px auto; padding:24px; background:#fff; border:1px solid #d8e2e9; border-radius:16px; }
+.profile-card h1 { margin:0 0 12px; font-size:26px; color:#194f83; }
+.profile-card dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 18px; margin:16px 0; }
+.profile-card dt { color:#587080; }
+.profile-card dd { margin:0; overflow-wrap:anywhere; }
+.profile-card a { color:#155f99; }
 .ledger { margin:0; color:#233746; background:#f5f8fa; font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif; }
 .ledger * { box-sizing:border-box; }
 .ledger-main { width:min(1240px,100%); margin:auto; padding:40px clamp(16px,4vw,64px); }
@@ -21,7 +57,7 @@
 .ledger .records header { display:flex; align-items:center; gap:12px; padding:16px 20px; }
 .ledger h2 { margin:0; font-size:19px; }
 .ledger #count,.ledger #detail-id { color:#576f7f; font-variant-numeric:tabular-nums; }
-.ledger #refresh { margin-left:auto; font-size:13px; }
+.ledger #refresh { margin-left:auto; font-size:13px; white-space:nowrap; }
 .table-scroll { overflow-x:auto; }
 .ledger table { width:100%; border-collapse:collapse; font-size:14px; }
 .ledger th,.ledger td { padding:12px 15px; text-align:left; border-top:1px solid #e0e8ed; white-space:nowrap; }
@@ -30,7 +66,9 @@
 .ledger .title-link { border:0; padding:0; background:none; text-align:left; white-space:normal; overflow-wrap:anywhere; min-width:8em; }
 .ledger td:first-child,.ledger td:nth-child(5) { color:#546b7a; font-variant-numeric:tabular-nums; }
 .ledger .badge { display:inline-block; border-radius:4px; padding:2px 8px; background:#e7edf0; }
-.ledger [data-status=pending] { color:#9a3627; background:#fcebe6; }
+[data-admin-only][hidden], [data-inspector-only][hidden] {display:none!important}
+.ledger [data-status=unassigned], .ledger [data-status=waiting] { color:#9a3627; background:#fcebe6; }
+.ledger [data-status=pending] { color:#205b8c; background:#e2edf7; }
 .ledger [data-status=processing] { color:#84580f; background:#fbefcd; }
 .ledger [data-status=resolved] { color:#216448; background:#e2f2e9; }
 .ledger #message { padding:25px; text-align:center; color:#516776; }
@@ -40,22 +78,29 @@
 .ledger dialog h2,.ledger dd { overflow-wrap:anywhere; }
 .ledger dl { display:grid; grid-template-columns:max-content 1fr; gap:10px 18px; margin:20px 0; }
 .ledger dt { color:#587080; }
+.ledger #detail-fields dt, .ledger #edit-fields label { color:#242424; font-weight:500; }
 .ledger dd { margin:0; white-space:pre-wrap; }
 @media(max-width:600px) {
     .platform-header { padding:8px 12px 0; flex-wrap:wrap; gap:2px 16px; }
-    .platform-name { font-size:16px; }
+    .platform-name { font-size:16px; gap:7px; }
+    .platform-name:before { width:21px; height:21px; }
     .platform-header nav a { padding:8px 0; font-size:14px; }
+    .account-bar { margin-left:0; width:100%; justify-content:flex-end; padding-bottom:6px; gap:8px; }
+    .account-label { display:none; }
     .ledger-main { padding-top:24px; }
     .ledger #filters { gap:10px; }
     .ledger label:first-child { flex-basis:100%; }
 }
 
 .summary-strip, .chart-grid { display:grid; gap:14px; margin-bottom:18px; }
-.summary-strip { grid-template-columns:repeat(4,1fr); }
+.summary-strip { grid-template-columns:repeat(5,1fr); }
+.summary-strip.personal-summary { grid-template-columns:repeat(4,1fr); }
+.summary-strip.personal-summary #summary-pending {color:#b33d2b}
 .summary-strip > div, .chart-card { background:white; border:1px solid #d8e2e9; border-radius:8px; padding:16px 20px; min-width:0; }
 .summary-strip span { color:#526979; font-size:14px; }
 .summary-strip strong { display:block; font-size:28px; font-variant-numeric:tabular-nums; }
-#summary-pending { color:#a13e2c; }
+#summary-unassigned { color:#a13e2c; }
+#summary-pending { color:#205b8c; }
 #summary-processing { color:#906014; }
 #summary-resolved { color:#226b4d; }
 .chart-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -71,3 +116,40 @@
 .edit-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .ledger .primary-action { padding:8px 12px; border:1px solid #185b93; border-radius:5px; color:#fff; background:#185b93; }
 .ledger .danger-action { color:#9a3627; }
+
+/* P0 后勤工单列表、分配与照片。 */
+.priority-badge {display:inline-block;padding:3px 8px;border-radius:4px;font-size:12px;font-weight:700;white-space:nowrap;background:#e7edf2;color:#355369}
+.priority-badge[data-priority=urgent] {background:#fadbd4;color:#9a2819}
+.priority-badge[data-priority=high] {background:#fff0cd;color:#82600e}
+.ledger-main {padding-top:24px}
+.ledger .records td:nth-child(2),.ledger .records td:nth-child(4),.ledger .records td:nth-child(6) {white-space:normal;overflow-wrap:anywhere}
+.ledger .records td:nth-child(4) {min-width:145px;max-width:240px;color:#426477}
+.ledger .records td:nth-child(6) {min-width:90px}
+.statistics-fold {margin-top:20px;background:white;border:1px solid #d8e2e9;border-radius:8px;padding:14px}
+.statistics-fold summary {cursor:pointer;color:#194f83;font-weight:600;padding:4px 0}
+.statistics-fold .chart-grid {margin:12px 0 0}
+#dispatch-fields {display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding:12px;background:#f1f6fa;border-radius:6px;margin-bottom:12px}
+#dispatch-fields[hidden] {display:none}
+#dispatch-fields label {grid-column:1 / -1}
+#dispatch-fields input,#dispatch-fields select {grid-column:1 / -1;width:100%}
+#issue-photo-section h3 {font-size:14px;color:#194f83}
+#detail-photo {max-width:100%;max-height:300px;object-fit:contain;border-radius:6px}
+#detail-photo:not([src]) {display:none}
+#completion-photo-section h3 {font-size:14px;color:#194f83}
+#completion-photo {max-width:100%;max-height:300px;object-fit:contain;border-radius:6px}
+#completion-photo:not([src]), #completion-upload-label[hidden] {display:none}
+@media(max-width:760px){
+ .platform-header nav{gap:12px;flex-wrap:wrap}
+ .ledger-main{padding:16px 12px}
+ .ledger #filters{gap:8px}
+ .ledger #filters label{flex:1 1 135px}
+ .ledger #filters label:first-child{flex-basis:100%}
+ .ledger .table-scroll{overflow:visible}
+ .ledger table,.ledger tbody{display:block;width:100%}
+ .ledger thead{display:none}
+ .ledger tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px;border-top:1px solid #d8e2e9}
+ .ledger tbody td{display:flex;flex-direction:column;border:0;padding:0;white-space:normal!important;min-width:0!important;max-width:none!important;overflow-wrap:anywhere}
+ .ledger tbody td:before{content:attr(data-label);font-size:11px;color:#617887;margin-bottom:3px}
+ .ledger tbody td:nth-child(2),.ledger tbody td:nth-child(4){grid-column:1/-1}
+ .ledger tbody td:nth-child(2){grid-row:2;font-size:16px;font-weight:650}
+}

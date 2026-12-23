@@ -1,0 +1,17 @@
+{
+  "layers": {
+    "ann_point": 167,
+    "building_area": 241,
+    "detail_area": 2,
+    "fct_attach_area": 594,
+    "fct_attach_line": 183,
+    "funct_area": 7,
+    "green_area": 554,
+    "rd_attach_line": 1925,
+    "road_area": 387,
+    "water_area": 13,
+    "zone_units": 14
+  },
+  "invalid_geometry_count": 0,
+  "sample_points": 18
+}

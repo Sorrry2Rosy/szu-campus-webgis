@@ -1,0 +1,8 @@
+{
+  "places_status": 200,
+  "places_count": 10,
+  "walking_status": 200,
+  "distance_m": 143.0,
+  "duration_seconds": 114.0,
+  "route_points": 15
+}

@@ -193,6 +193,21 @@
             .map(x => x.item);
     }
 
+    function combinedBuildingResults() {
+        const buildings = new Map(_buildings.map(item => [item.name.toLowerCase(), {...item}]));
+        const otherPlaces = [];
+        for (const item of _placeNames) {
+            const building = buildings.get(item.name.toLowerCase());
+            if (building) {
+                // 同名标注由建筑面定位，保留地名及英文关键词用于检索。
+                building.searchKey += ' ' + item.searchKey;
+            } else {
+                otherPlaces.push(item);
+            }
+        }
+        return [...buildings.values(), ...otherPlaces].sort((a,b) => a.name.localeCompare(b.name, 'zh-CN'));
+    }
+
     function renderResults() {
         const kw = (_els.input.value || '').trim().toLowerCase();
         _els.clearBtn.classList.toggle('visible', kw.length > 0);
@@ -206,12 +221,9 @@
 
         const groups = [];
         if (_activeTab === 'all' || _activeTab === 'building') {
-            const matched = filterList(_buildings, kw);
-            if (matched.length) groups.push({ title: `校园建筑（${matched.length}）`, badge: 'building', badgeText: '建筑', items: matched });
-        }
-        if (_activeTab === 'all' || _activeTab === 'place') {
-            const matched = filterList(_placeNames, kw);
-            if (matched.length) groups.push({ title: `地名标注（${matched.length}）`, badge: 'place', badgeText: '地名', items: matched });
+            const combined = combinedBuildingResults();
+            const matched = kw ? filterList(combined, kw) : combined;
+            if (matched.length) groups.push({ title: `校园建筑及地点（${matched.length}）`, badge: 'building', badgeText: '建筑', items: matched });
         }
         if (_activeTab === 'all' || _activeTab === 'facility') {
             const matched = filterList(_facilities, kw);
@@ -223,7 +235,7 @@
             empty.className = 'search-empty';
             empty.textContent = _activeTab === 'facility' && facilityStatus ? facilityStatus : kw
                 ? '未找到匹配地点（可尝试简称如“汇文”“听山”“致理”）'
-                : '输入关键词搜索建筑、地名或设施';
+                : '输入关键词搜索建筑或设施';
             resultsEl.appendChild(empty);
         } else {
             for (const g of groups) {
@@ -253,7 +265,7 @@
                             ? `${item.typeLabel} · 已聚合 ${item.faceCount} 个面`
                             : (item.address || item.typeLabel);
                     } else if (item.kind === 'place') {
-                        metaEl.textContent = item.enName || '校园地名标注';
+                        metaEl.textContent = item.enName || '校园地点';
                     } else {
                         metaEl.textContent = `${item.catLabel} · #${item.rawId}`;
                     }
@@ -294,7 +306,7 @@
             if (item.enName) rows.push(['英文名', item.enName]);
         } else if (item.kind === 'facility') {
             rows.push(['编号', '#' + item.rawId]);
-            if (item.source) rows.push(['来源', item.source + (item.isMock ? '（教学模拟）' : '')]);
+            if (item.source) rows.push(['来源', item.source]);
         }
         rows.push(['定位坐标', `${item.center.lat.toFixed(6)}, ${item.center.lng.toFixed(6)}`]);
 
@@ -336,6 +348,9 @@
             _map.setView(item.center, Math.max(_map.getZoom(), 18));
         }
         showInfoCard(item);
+        if (typeof window.SZUMap.previewSearchTarget === 'function') {
+            window.SZUMap.previewSearchTarget(item.name);
+        }
         if (_map.getSize().x < 530) {
             _map.stop();
             _map.setView(item.center, Math.max(_map.getZoom(), 18), {animate:false});
@@ -347,6 +362,9 @@
         if (_highlightGroup) _highlightGroup.clearLayers();
         if (_els.infoCard) _els.infoCard.classList.remove('visible');
         _currentFocusedItem = null;
+        if (typeof window.SZUMap.clearSearchTargetPreview === 'function') {
+            window.SZUMap.clearSearchTargetPreview();
+        }
     }
 
     function init(map, els) {
@@ -425,6 +443,7 @@
         indexFacilities,
         facilityUnavailable,
         focusResult,
+        getFocusedItem: () => _currentFocusedItem,
         clearHighlight,
         registerExternalProvider,
         searchAmapPOI

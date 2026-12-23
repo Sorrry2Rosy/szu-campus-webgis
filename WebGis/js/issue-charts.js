@@ -50,43 +50,42 @@ function drawDistribution(id, title, items, colors, innerRadius) {
 
 function updateDashboard(issues) {
     chartIssues = issues;
+    let unassigned = 0;
     let pending = 0;
     let processing = 0;
     let resolved = 0;
-    let light = 0;
-    let road = 0;
-    let facility = 0;
-    let other = 0;
+    const categoryCounts = {};
+    for (const key of SERVICE_CATEGORY_KEYS) categoryCounts[key] = 0;
 
-    // 第一步：每读到一条工单，就给对应的状态和类别加 1。
+    // 第一步：每读到一条工单，就给对应的状态和 7 类服务分类加 1。
     for (let i = 0; i < issues.length; i++) {
         const issue = issues[i];
-        if (issue.status === 'pending') pending++;
+        if (issue.status === 'unassigned') unassigned++;
+        else if (issue.status === 'pending') pending++;
         else if (issue.status === 'processing') processing++;
         else if (issue.status === 'resolved') resolved++;
-
-        if (issue.category === 'light') light++;
-        else if (issue.category === 'road') road++;
-        else if (issue.category === 'facility') facility++;
-        else other++;
+        categoryCounts[getIssueServiceKey(issue)]++;
     }
     document.getElementById('summary-total').textContent = issues.length;
-    document.getElementById('summary-pending').textContent = pending;
+    document.getElementById('summary-unassigned').textContent = unassigned;
+    document.getElementById('summary-pending').textContent = isCampusAdmin() ? pending : unassigned + pending;
     document.getElementById('summary-processing').textContent = processing;
     document.getElementById('summary-resolved').textContent = resolved;
 
-    // 第二步：把相同的类别数量交给饼图和柱状图。
-    const categories = [
-        { name: '路灯', value: light }, { name: '道路', value: road },
-        { name: '公共设施', value: facility }
-    ];
-    if (other > 0) categories.push({ name: '其他类别', value: other });
+    if (!isCampusAdmin()) return;
+
+    // 第二步：把 7 类服务分类数量交给饼图和柱状图，和报修页类别保持一致。
+    const categoryColors = ['#2873b4','#e29a39','#329a81','#8b6cc1','#c25b6e','#3d9bb5','#b08a3e','#93a1b2'];
+    const categories = SERVICE_CATEGORY_KEYS
+        .map(key => ({ key, name: getCategoryName(key), value: categoryCounts[key] }))
+        .filter(item => item.value > 0);
+    if (!categories.length) categories.push({ key: 'other', name: '暂无工单', value: 0 });
     const statuses = [
-        { name: '待处理', value: pending }, { name: '处理中', value: processing },
+        { name: '待分配', value: unassigned }, { name: '待处理', value: pending }, { name: '处理中', value: processing },
         { name: '已完成', value: resolved }
     ];
-    drawDistribution('status-chart', '工单状态分布', statuses, ['#ca654e','#d9a238','#39866a'], '47%');
-    drawDistribution('category-chart', '工单类别分布', categories, ['#2873b4','#e29a39','#329a81','#93a1b2'], 0);
+    drawDistribution('status-chart', '工单状态分布', statuses, ['#ca654e','#2873b4','#d9a238','#39866a'], '47%');
+    drawDistribution('category-chart', '工单类别分布', categories, categoryColors, 0);
 
     const names = [];
     const amounts = [];
@@ -97,9 +96,9 @@ function updateDashboard(issues) {
         description.push(categories[i].name + ' ' + categories[i].value + ' 单');
     }
     drawChart('comparison-chart', {
-        grid: { left: 36, right: 15, top: 25, bottom: 32 },
         tooltip: { trigger: 'axis', confine: true },
-        xAxis: { type: 'category', data: names },
+        grid: { left: 36, right: 15, top: 25, bottom: 44 },
+        xAxis: { type: 'category', data: names, axisLabel: { interval: 0, fontSize: 10, rotate: 24 } },
         yAxis: { type: 'value', minInterval: 1 },
         series: [{ type: 'bar', color: '#2873b4', barMaxWidth: 42, data: amounts,
             label: { show: true, position: 'top' } }]

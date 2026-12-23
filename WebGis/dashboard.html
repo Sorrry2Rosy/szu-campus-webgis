@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>后勤工作台 · 深大设施巡检平台</title>
+    <link rel="stylesheet" href="css/issues.css?v=detail-label-1">
+    <link rel="stylesheet" href="css/dashboard.css?v=admin-dispatch-1">
+    <script defer src="js/issue-common.js?v=location-compact-1"></script>
+    <script defer src="js/issue-detail.js?v=active-map-1"></script>
+    <script defer src="js/dashboard.js?v=admin-dispatch-1"></script>
+</head>
+<body class="ledger">
+<header class="platform-header">
+    <span class="platform-name">深大后勤设施巡检平台</span>
+    <nav aria-label="主导航">
+        <a href="dashboard.html" aria-current="page">工作台</a><a href="index.html" data-inspector-only>维修地图</a>
+        <a href="issues.html">工单管理</a><a data-admin-only hidden href="analysis.html">空间分析</a>
+    </nav>
+</header>
+<main class="workbench">
+    <div class="workbench-heading">
+        <div><p id="work-date"></p><h1>后勤工作台</h1></div>
+    </div>
+    <p id="work-status" role="status">正在读取工单…</p>
+    <section id="work-metrics" class="work-metrics" aria-label="工作概况"></section>
+    <div class="work-grid">
+        <section class="work-card">
+            <header class="work-task-header">
+                <h2 id="task-heading">我的待办任务</h2>
+                <div class="work-task-controls">
+                    <label for="work-sort" data-admin-only hidden>排序</label>
+                    <select id="work-sort" data-admin-only hidden>
+                        <option value="priority">紧急程度优先</option>
+                        <option value="newest">最新上报优先</option>
+                        <option value="oldest">最早上报优先</option>
+                    </select>
+                    <button type="button" id="work-refresh" class="quiet">刷新</button>
+                </div>
+            </header>
+            <div class="work-task-columns">
+                <section class="work-task-column">
+                    <div class="work-column-heading" data-inspector-only>
+                        <h3>待维修</h3>
+                        <label>排序 <select id="waiting-sort"><option value="priority">紧急程度优先</option><option value="newest">最新上报优先</option><option value="oldest">最早上报优先</option></select></label>
+                    </div>
+                    <div id="work-tasks" aria-live="polite"></div>
+                </section>
+                <section class="work-task-column" data-inspector-only>
+                    <div class="work-column-heading processing-heading">
+                        <h3>维修中</h3>
+                        <label>排序 <select id="processing-sort"><option value="priority">紧急程度优先</option><option value="newest">最新上报优先</option><option value="oldest">最早上报优先</option></select></label>
+                    </div>
+                    <div id="work-processing-tasks" aria-live="polite"></div>
+                </section>
+            </div>
+            <footer><a id="work-all-link" href="issues.html">查看我的任务 →</a></footer>
+        </section>
+        <aside class="work-side">
+            <section class="work-card" data-admin-only hidden aria-labelledby="worker-load-heading">
+                <header><h2 id="worker-load-heading">维修员任务统计</h2></header>
+                <table class="worker-load-table">
+                    <thead><tr><th scope="col">维修员</th><th scope="col">待维修</th><th scope="col">维修中</th><th scope="col">已完成</th></tr></thead>
+                    <tbody id="worker-load-rows"></tbody>
+                </table>
+                <p id="worker-load-empty" class="work-empty" hidden>暂无维修员账号</p>
+            </section>
+            <section class="work-card"><header><div><h2 id="work-urgent-heading">紧急维修</h2><p id="work-urgent-description">尚未完成的紧急任务</p></div></header><div id="work-urgent-list"></div></section>
+            <section class="work-card work-links"><header><h2>快捷入口</h2></header>
+                <a href="index.html" data-inspector-only><strong id="work-map-link">维修地图</strong> <span id="work-map-description">定位任务、规划维修路线 →</span></a>
+                <a id="work-quick-issues" href="issues.html">我的任务 <span>查看维修任务 →</span></a>
+                <a data-admin-only hidden href="analysis.html">空间分析 <span>故障分布与趋势 →</span></a>
+            </section>
+        </aside>
+    </div>
+    <p class="work-footnote">课程教学平台 · 工单状态以系统记录为准</p>
+</main>
+</body>
+</html>

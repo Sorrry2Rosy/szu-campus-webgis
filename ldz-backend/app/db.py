@@ -46,7 +46,24 @@ def initialize(databases: Databases) -> None:
                 names = json.loads(catalog.read_text(encoding="utf-8"))
                 with db.cursor() as cursor:
                     cursor.executemany(
-                        "INSERT INTO building_name_supplements (building_key, name, annotation_id) "
-                        "VALUES (%s, %s, %s) ON CONFLICT (building_key) DO NOTHING",
-                        [(key, row["name"], row["annotation_id"]) for key, row in names.items()],
+                        "INSERT INTO building_name_supplements (building_key, name, annotation_id, source, verification_status) "
+                        "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (building_key) DO UPDATE SET "
+                        "name=EXCLUDED.name, annotation_id=EXCLUDED.annotation_id, source=EXCLUDED.source, "
+                        "verification_status=EXCLUDED.verification_status",
+                        [(key, row["name"], row.get("annotation_id"), row.get("source") or "shapefile",
+                          row.get("verification_status", "pending")) for key, row in names.items()],
                     )
+    assign_demo_workers(databases)
+
+
+def assign_demo_workers(databases: Databases) -> None:
+    """将历史教学班组分配给演示账号，保留原始上报人和状态。"""
+    with connection(databases.accounts) as accounts:
+        workers = accounts.execute("SELECT id, username FROM accounts WHERE role='user' AND username IN ('demo_user_one','demo_user_two') ORDER BY username").fetchall()
+    if not workers:
+        return
+    with connection(databases.business) as db:
+        for index, worker in enumerate(workers):
+            db.execute("""UPDATE issues SET assignee_id=%s, assignee=%s
+                WHERE is_mock AND assignee_id IS NULL AND status IN ('pending','processing','resolved')
+                AND mod(id,%s)=%s""", (worker['id'], worker['username'], len(workers), index))

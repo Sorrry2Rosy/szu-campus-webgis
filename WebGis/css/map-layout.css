@@ -1,7 +1,5 @@
 /* 巡检工作区。小屏地图置顶，表单在下方单独滚动。 */
 body {font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:#eef3f7}
-.platform-name {display:flex;align-items:center;gap:12px}
-.platform-name:before {content:"";width:30px;height:30px;background:#175e98;clip-path:polygon(0 14%,31% 0,31% 84%,0 100%,0 14%,38% 2%,63% 17%,63% 100%,38% 85%,38% 2%,70% 17%,100% 0,100% 84%,70% 100%,70% 17%)}
 .sidebar {display:flex;flex-direction:column;gap:0;padding:20px;scrollbar-width:thin}
 .sidebar>* {flex:none}
 .sidebar h1 {font-size:21px;margin-bottom:12px}
@@ -17,10 +15,17 @@ body {font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:#
 .status-card span {font-size:13px}
 .status-card strong {font-size:22px}
 .status-card span:before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--dot,#2472ba)}
-[data-status=pending] {--dot:#e74c3c}
-[data-status=processing] {--dot:#ed9819}
-[data-status=resolved] {--dot:#219164}
+[data-status=unassigned],[data-status=waiting] {--dot:#b33d2b}
+[data-status=pending] {--dot:#2873b4}
+[data-status=processing] {--dot:#b26a08}
+[data-status=resolved] {--dot:#21845f}
 .sidebar .status-item,.sidebar h2.mt-3 {display:none}
+.admin-location-view .stats-heading,.admin-location-view .status-panel,.admin-location-view .pick-heading,
+.admin-location-view #coord-panel,.admin-location-view #coord-spatial-summary,.admin-location-view #report-btn,
+.admin-location-view #report-form,.admin-location-view #navigation-panel,.admin-location-view #fic-report-btn {display:none!important}
+#admin-location-card h2{font-size:17px;color:#173b50;line-height:1.5}
+#admin-location-card p{font-size:14px;line-height:1.65;margin:10px 0}
+#admin-location-return{display:inline-block;margin-top:12px;color:#155f99;font-size:14px;font-weight:600}
 .stats-heading:after {content:"点击卡片筛选";color:#61788c;font-size:12px;font-weight:400}
 #map.pure-vector-bg {background-color:#f0f5f5;background-image:radial-gradient(#cedddd .8px,transparent .9px);background-size:18px 18px}
 .search-input-row {padding:9px 12px}
@@ -28,7 +33,7 @@ body {font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:#
 .search-tabs {padding:5px}
 .map-search-box,.layer-popover,.map-toolbar,#feature-info-card {box-shadow:0 3px 14px #1c425a18;border:1px solid #c2d1dc}
 .map-tool-btn {font-size:13px;min-height:34px}
-.layer-popover {z-index:950;max-height:calc(100% - 24px);width:min(300px,calc(100% - 86px));scrollbar-width:thin}
+.layer-popover {z-index:950;max-height:calc(100% - 112px);width:min(300px,calc(100% - 86px));scrollbar-width:thin}
 .layer-row {padding-block:7px}
 .layer-opacity-row {gap:6px}
 .layer-group-body {padding-inline:5px}
@@ -48,6 +53,7 @@ body {font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:#
     #map-stage {flex:1 1 auto;min-height:0;height:auto}
     .sidebar {width:100%;height:clamp(140px,27dvh,255px);padding:10px 14px}
     .sidebar:has(#report-form:not([hidden])) {height:48dvh}
+    .sidebar:has(#navigation-panel[open]) {height:48dvh}
     .sidebar h1 {display:none}
     .sidebar .pick-heading {order:-5;margin:0 0 5px;border:0;padding:0}
     #coord-panel {order:-4;padding:4px 8px}
@@ -69,7 +75,7 @@ body {font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:#
     #campus-search-input {font-size:16px}
     #campus-search-results {max-height:min(280px,calc(45dvh - 58px))}
     #map .leaflet-top {top:84px}
-    .layer-popover {top:8px;right:62px;width:calc(100% - 70px);max-height:calc(100% - 16px)}
+    .layer-popover {top:84px;right:62px;width:calc(100% - 70px);max-height:calc(100% - 96px)}
     #feature-info-card {left:8px;right:auto;bottom:10px;width:calc(100% - 70px);max-width:320px;max-height:44%;padding:9px}
     #measure-hint {bottom:18px;font-size:12px;max-width:70%}
     #hover-coord {display:none}

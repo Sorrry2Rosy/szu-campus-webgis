@@ -112,9 +112,12 @@ def export_layer(name):
             geometry = convert_geometry(item.shape.__geo_interface__)
             props = item.record.as_dict()
             match = supplements.get(props.get("Only_ID"))
-            if match and not props.get("Name"):
-                props.update(Name=match["name"], name_source="ann_point",
-                             name_source_id=match["annotation_id"])
+            if match:
+                props["Name"] = match["name"]
+                if match.get("source"):
+                    props["name_source"] = match["source"]
+                if match.get("annotation_id") is not None:
+                    props["name_source_id"] = match["annotation_id"]
             features.append({
                 "type": "Feature",
                 "properties": props,
@@ -132,10 +135,12 @@ def export_layer(name):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="导出粤海校区图层；不指定图层名时导出全部。")
     parser.add_argument("layers", nargs="*", metavar="LAYER")
+    parser.add_argument("--output", type=Path, default=OUT, help="试导出目录，避免覆盖现有图层")
     args = parser.parse_args()
+    OUT = args.output
     for name in args.layers:
         if name not in LAYERS:
             parser.error("未知图层：" + name)
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     for name in args.layers or LAYERS:
         export_layer(name)

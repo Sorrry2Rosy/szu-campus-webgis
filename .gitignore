@@ -37,3 +37,15 @@ Desktop.ini
 # Optional JavaScript build dependencies
 node_modules/
 dist/
+
+runtime.local.json
+__pycache__/
+*.pyc
+
+# 本机运行目录（独立数据库、演示账号、高德 Key），不提交仓库
+.local/
+amap-key.txt
+demo-accounts.json
+connection.json
+pgdata/
+*.zip

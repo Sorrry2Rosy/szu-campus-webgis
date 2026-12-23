@@ -16,8 +16,8 @@ CREATE TABLE IF NOT EXISTS issues (
     longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
     latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
     location_description TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'processing', 'resolved')),
+    status TEXT NOT NULL DEFAULT 'unassigned'
+        CHECK (status IN ('unassigned', 'pending', 'processing', 'resolved')),
     source TEXT NOT NULL DEFAULT 'student'
         CHECK (source IN ('student', 'inspection')),
     note TEXT NOT NULL DEFAULT '',
@@ -29,13 +29,93 @@ CREATE TABLE IF NOT EXISTS issues (
 
 CREATE INDEX IF NOT EXISTS idx_issues_status_category ON issues(status, category);
 CREATE INDEX IF NOT EXISTS idx_issues_category_status ON issues(category, status);
+-- 20 米查重：WGS84 经纬度表达式转 geography 后建 GiST 索引，供 ST_DWithin 米制预筛选。
+CREATE INDEX IF NOT EXISTS idx_issues_geog ON issues USING gist ((ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography));
 
 CREATE TABLE IF NOT EXISTS building_name_supplements (
     building_key TEXT PRIMARY KEY,
     name TEXT NOT NULL CHECK (length(btrim(name)) > 0),
-    annotation_id BIGINT NOT NULL
+    annotation_id BIGINT,
+    source TEXT NOT NULL DEFAULT 'ann_point',
+    verification_status TEXT NOT NULL DEFAULT 'pending'
 );
+
+ALTER TABLE building_name_supplements ALTER COLUMN annotation_id DROP NOT NULL;
+ALTER TABLE building_name_supplements ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'ann_point';
+ALTER TABLE building_name_supplements ADD COLUMN IF NOT EXISTS verification_status TEXT NOT NULL DEFAULT 'pending';
 
 CREATE TABLE IF NOT EXISTS seed_runs (
     name TEXT PRIMARY KEY
 );
+
+-- 跨库账户编号仅存引用；历史未归属工单仅管理员可见。
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS owner_id BIGINT;
+CREATE INDEX IF NOT EXISTS idx_issues_owner ON issues(owner_id);
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS reporter_contact TEXT NOT NULL DEFAULT ''
+    CHECK (length(reporter_contact) <= 120);
+
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS service_category TEXT NOT NULL DEFAULT 'facility';
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS recommendation JSONB;
+CREATE TABLE IF NOT EXISTS repair_channels (
+    code TEXT PRIMARY KEY, name TEXT NOT NULL, campus_code TEXT NOT NULL,
+    source_url TEXT NOT NULL, online_url TEXT NOT NULL,
+    verification_status TEXT NOT NULL, responsibility_scope TEXT,
+    active BOOLEAN NOT NULL DEFAULT false
+);
+CREATE TABLE IF NOT EXISTS repair_rules (
+    code TEXT PRIMARY KEY, channel_code TEXT REFERENCES repair_channels(code),
+    service_category TEXT NOT NULL, service_area TEXT,
+    verified BOOLEAN NOT NULL DEFAULT false, evidence_url TEXT
+);
+INSERT INTO repair_channels VALUES ('official_guide','深圳大学后勤保障部报修服务指南','yuehai',
+    'https://hqb.szu.edu.cn/bxfw.htm','https://hqb.szu.edu.cn/bxfw.htm',
+    'official_page_verified_scope_pending',NULL,true) ON CONFLICT DO NOTHING;
+
+-- P0 后勤任务字段，已有工单以一般、未分配为初始值。
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal'
+    CHECK (priority IN ('normal','high','urgent'));
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS assignee TEXT NOT NULL DEFAULT ''
+    CHECK (length(assignee) <= 80);
+CREATE TABLE IF NOT EXISTS issue_photos (
+    issue_id BIGINT PRIMARY KEY REFERENCES issues(id) ON DELETE CASCADE,
+    jpeg BYTEA NOT NULL CHECK (octet_length(jpeg) BETWEEN 4 AND 1048576)
+);
+
+-- 工单分配流程迁移。只为教学模拟工单补充明确带模拟标记的班组。
+ALTER TABLE issues DROP CONSTRAINT IF EXISTS issues_status_check;
+ALTER TABLE issues ADD CONSTRAINT issues_status_check
+    CHECK (status IN ('unassigned', 'pending', 'processing', 'resolved'));
+ALTER TABLE issues ALTER COLUMN status SET DEFAULT 'unassigned';
+UPDATE issues
+SET assignee = CASE
+    WHEN service_category = 'campus_lighting' OR category = 'light' THEN '照明维修组'
+    WHEN service_category = 'campus_road' OR category = 'road' THEN '道路维修组'
+    WHEN service_category = 'dorm_property' THEN '宿舍维修组'
+    WHEN service_category = 'water_electric' THEN '水电维修组'
+    WHEN service_category = 'campus_network' THEN '网络保障组'
+    WHEN service_category = 'teaching_equipment' THEN '教学设备组'
+    ELSE '综合设施维修组' END
+WHERE is_mock AND btrim(assignee) = ''
+  AND (status IN ('processing','resolved')
+       OR (status = 'pending' AND extract(day FROM created_at AT TIME ZONE 'Asia/Shanghai')::int % 2 = 0));
+UPDATE issues SET status='unassigned', assignee=''
+WHERE status='pending' AND btrim(assignee)='';
+
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS assignee_id BIGINT;
+CREATE INDEX IF NOT EXISTS idx_issues_assignee ON issues(assignee_id);
+CREATE TABLE IF NOT EXISTS issue_completion_photos (
+    issue_id BIGINT PRIMARY KEY REFERENCES issues(id) ON DELETE CASCADE,
+    jpeg BYTEA NOT NULL CHECK (octet_length(jpeg) BETWEEN 4 AND 1048576)
+);
+
+-- 清理旧的演示标题与备注文案，保留 is_mock 数据来源标记及业务权限。
+UPDATE issues SET title = regexp_replace(title, '（(教学)?模拟）$', '')
+WHERE is_mock AND title ~ '（(教学)?模拟）$';
+UPDATE issues SET note = regexp_replace(note, '（模拟）$', '')
+WHERE is_mock AND note ~ '（模拟）$';
+UPDATE issues SET description = '课程示例工单'
+WHERE is_mock AND description = '课程教学模拟工单';
+UPDATE issues SET assignee = substr(assignee, 3)
+WHERE is_mock AND assignee_id IS NULL AND assignee LIKE '模拟%';
+UPDATE facilities SET source = '课程示例点位'
+WHERE is_mock AND source = '课程自编模拟点位';

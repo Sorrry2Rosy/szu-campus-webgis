@@ -8,7 +8,7 @@
    统计口径严格对齐 docs/A1空间数据维护说明.md：
      - 以 unit_id 作为唯一主键聚合（不按重名 name 合并）
      - 剔除校园边界（detail_area.geojson）之外的工单
-     - U0（校内未分区）与 R*（归属待核碎斑）独立展示
+     - U0（暂定公共服务区）与 R*（归属待核碎斑）独立展示
      - 故障密度 = unique_issue_count * 10000 / area_m2（单位：件/公顷）
    ========================================================== */
 (function () {
@@ -22,32 +22,34 @@
         Z7:  { short: '教学科研(沧海)',   full: '教学科研区（沧海校区）', group: 'assigned' },
         Z15: { short: '体育区(元平馆)',   full: '体育运动区（元平馆片区）', group: 'assigned' },
         Z13: { short: '体育区(南区球场)', full: '体育运动区（南区运动场）', group: 'assigned' },
-        U0:  { short: '校内未分区',       full: '校内未分区（道路/公共区）', group: 'unassigned' }
+        U0:  { short: '公共服务区',       full: '公共服务与开放空间', group: 'unassigned' }
     };
 
     const COUNT_RAMP = ['#e0f2fe', '#7dd3fc', '#38bdf8', '#0284c7', '#1e3a8a'];
     const DENSITY_RAMP = ['#fef9c3', '#fde047', '#fb923c', '#ea580c', '#b91c1c'];
 
     const CAT_COLORS = {
-        light: '#f59e0b',
-        road: '#0284c7',
-        facility: '#10b981',
-        other: '#8b5cf6'
+        campus_lighting: '#f59e0b',
+        campus_road: '#0284c7',
+        public_facility: '#10b981',
+        dorm_property: '#8b5cf6',
+        water_electric: '#0ea5e9',
+        campus_network: '#ec4899',
+        teaching_equipment: '#84cc16',
+        other: '#94a3b8'
     };
 
     const STATUS_COLORS = {
-        pending: '#dc2626',
+        unassigned: '#dc2626',
+        pending: '#2873b4',
         processing: '#d97706',
         resolved: '#059669'
     };
 
     const state = {
         mode: 'count',          // 'count' | 'density' | 'heatmap'
-        category: '',           // '' | 'light' | 'road' | 'facility' | 'other'
+        category: '',           // '' | 7 类 service_category | 'other'
         status: '',             // '' | 'open' | 'pending' | 'processing' | 'resolved'
-        dataSource: 'auto',     // 'auto' | 'demo'
-        isDemo: true,
-        sourceNote: '',
         selectedUnitId: null,   // null = 全校
         activeMonth: null,      // null = 全部月份；否则 'YYYY-MM'
         timeMode: 'cumulative', // 'cumulative' | 'monthly'
@@ -88,7 +90,7 @@
     function getZoneMeta(unitId, props) {
         if (ZONE_META[unitId]) return ZONE_META[unitId];
         if (props && props.status === 'review') {
-            return { short: '归属待核(' + unitId + ')', full: '边界归属待核碎斑（' + unitId + '）', group: 'review' };
+            return { short: '归属待核(' + unitId + ')', full: '边界归属待核区域（' + unitId + '）', group: 'review' };
         }
         return {
             short: (props && props.name) || unitId,
@@ -99,32 +101,8 @@
 
     /* ---------------- 1. WGS84 几何运算（点落面，支持孔洞与 MultiPolygon） ---------------- */
 
-    function pointInRing(pt, ring) {
-        const x = pt[0], y = pt[1];
-        let inside = false;
-        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-            const xi = ring[i][0], yi = ring[i][1];
-            const xj = ring[j][0], yj = ring[j][1];
-            const intersect = ((yi > y) !== (yj > y)) &&
-                (x < (xj - xi) * (y - yi) / (yj - yi + 1e-18) + xi);
-            if (intersect) inside = !inside;
-        }
-        return inside;
-    }
-
-    function pointInPolygon(pt, coords) {
-        if (!coords || !coords.length || !pointInRing(pt, coords[0])) return false;
-        for (let i = 1; i < coords.length; i++) {
-            if (pointInRing(pt, coords[i])) return false;
-        }
-        return true;
-    }
-
     function pointInGeometry(pt, geom) {
-        if (!geom) return false;
-        if (geom.type === 'Polygon') return pointInPolygon(pt, geom.coordinates);
-        if (geom.type === 'MultiPolygon') return geom.coordinates.some(p => pointInPolygon(pt, p));
-        return false;
+        return CampusUtils.covers(pt, geom);
     }
 
     /* ---------------- 2. 自定义 HTML5 Canvas 热力图图层（课件第七讲 HTML5 Canvas） ---------------- */
@@ -466,61 +444,32 @@
         }
     }
 
-    /* ---------------- 5. 工单数据获取（自动后端优先 + 教学模拟样本优雅降级） ---------------- */
+    /* ---------------- 5. 实时工单数据获取 ---------------- */
 
     async function fetchBackendIssues() {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 1600);
+        const timer = setTimeout(() => controller.abort(), 5000);
         try {
             const url = (typeof API === 'string' ? API : 'http://127.0.0.1:8000') + '/api/issues';
             const res = await fetch(url, { signal: controller.signal });
+            if (res.status === 401) {
+                const error = new Error('请先登录后查看当前账号工单');
+                error.code = 'UNAUTHORIZED';
+                throw error;
+            }
             if (!res.ok) throw new Error('HTTP ' + res.status);
-            const data = await res.json();
-            return Array.isArray(data) ? data : (data.items || data.issues || []);
+            return await res.json();
         } finally {
             clearTimeout(timer);
         }
     }
 
-    async function loadIssuesByPreference(pref) {
-        state.dataSource = pref;
-        let raw = [];
-        let isDemo = false;
-        let note = '';
-
-        if (pref === 'auto') {
-            try {
-                const live = await fetchBackendIssues();
-                if (live && live.length >= 5) {
-                    raw = live;
-                    isDemo = false;
-                    note = '后端实时工单 · ' + live.length + ' 条';
-                } else {
-                    raw = window.SZUAnalysisDemoData.getDemoIssues();
-                    isDemo = true;
-                    note = '教学模拟演示数据（后端工单不足5条，已自动切换演示样本）';
-                }
-            } catch (_err) {
-                raw = window.SZUAnalysisDemoData.getDemoIssues();
-                isDemo = true;
-                note = '教学模拟演示数据（不代表深大真实故障分布）';
-            }
-        } else {
-            raw = window.SZUAnalysisDemoData.getDemoIssues();
-            isDemo = true;
-            note = '教学模拟演示数据（不代表深大真实故障分布）';
-        }
-
-        state.isDemo = isDemo;
-        state.sourceNote = note;
-        state.allRawIssues = raw;
-
+    async function loadLiveIssues() {
+        const issues = await fetchBackendIssues();
+        if (!Array.isArray(issues)) throw new Error('后端工单格式错误');
+        state.allRawIssues = issues;
         const badge = document.getElementById('data-source-badge');
-        if (badge) {
-            badge.textContent = note;
-            badge.className = 'source-badge ' + (isDemo ? 'is-demo' : 'is-live');
-        }
-
+        if (badge) badge.hidden = true;
         indexIssuesSpatially();
         refreshAll();
         dataChangedCallbacks.forEach(cb => cb(state.availableMonths.slice()));
@@ -550,17 +499,18 @@
 
             let unitId = 'U0';
             let unitStatus = 'unassigned';
-            for (let j = 0; j < zoneFeats.length; j++) {
-                const zf = zoneFeats[j];
-                if (pointInGeometry(pt, zf.geometry)) {
-                    unitId = zf.properties.unit_id;
-                    unitStatus = zf.properties.status;
-                    break;
-                }
+            const matches = zoneFeats.filter(zf => pointInGeometry(pt, zf.geometry));
+            if (matches.length > 1 || matches.some(zf => zf.properties.status === 'review')) {
+                unitId = 'REVIEW';
+                unitStatus = 'review';
+            } else if (matches.length === 1) {
+                unitId = matches[0].properties.unit_id;
+                unitStatus = matches[0].properties.status;
             }
 
             const rawDate = String(item.created_at || item.createdAt || '');
-            const month = /^\d{4}-\d{2}/.test(rawDate) ? rawDate.slice(0, 7) : '2026-12';
+            const month = CampusUtils.monthOf(rawDate);
+            if (!month) continue;
             monthSet.add(month);
 
             indexed.push(Object.assign({}, item, {
@@ -569,13 +519,25 @@
                 _unitId: unitId,
                 _unitStatus: unitStatus,
                 _month: month,
-                _category: ['light', 'road', 'facility'].includes(item.category) ? item.category : 'other'
+                _category: getIssueServiceKey(item)
             }));
         }
 
         state.indexedIssues = indexed;
         state.outsideCount = outside;
         state.availableMonths = Array.from(monthSet).sort();
+        // 保留中间没有工单的月份，时间轴可回放空月份。
+        if (state.availableMonths.length > 1) {
+            const first = state.availableMonths[0].split('-').map(Number);
+            const last = state.availableMonths[state.availableMonths.length - 1];
+            const continuous = [];
+            let year = first[0], month = first[1];
+            while (`${year}-${String(month).padStart(2, '0')}` <= last) {
+                continuous.push(`${year}-${String(month).padStart(2, '0')}`);
+                if (month === 12) { year++; month = 1; } else month++;
+            }
+            state.availableMonths = continuous;
+        }
     }
 
     /* ---------------- 6. 筛选与聚合计算 ---------------- */
@@ -583,7 +545,7 @@
     function matchesAttrFilters(issue) {
         if (state.category && issue._category !== state.category) return false;
         if (state.status === 'open') {
-            if (issue.status !== 'pending' && issue.status !== 'processing') return false;
+            if (issue.status === 'resolved') return false;
         } else if (state.status && issue.status !== state.status) {
             return false;
         }
@@ -598,6 +560,9 @@
 
     function aggregateZones(issues) {
         const mapByUnit = new Map();
+        mapByUnit.set('REVIEW', {unit_id:'REVIEW',name:'归属待核',fullName:'多区命中或待核单元',
+            status:'review',area_m2:0,area_ha:0,count:0,openCount:0,pendingCount:0,
+            processingCount:0,resolvedCount:0,density:0});
         state.zonesData.features.forEach(f => {
             const p = f.properties;
             const meta = getZoneMeta(p.unit_id, p);
@@ -621,7 +586,9 @@
             const rec = mapByUnit.get(it._unitId);
             if (!rec) return;
             rec.count += 1;
-            if (it.status === 'pending') {
+            if (it.status === 'unassigned') {
+                rec.openCount += 1;
+            } else if (it.status === 'pending') {
                 rec.pendingCount += 1;
                 rec.openCount += 1;
             } else if (it.status === 'processing') {
@@ -676,22 +643,25 @@
         updateMapLayers(zoneStats, activeRows, currentIssues);
         updateLegend(activeRows);
         updateFocusPill(zoneStats);
-        updateKPIs(scopedCurrent, zoneStats, activeRows);
+        updateKPIs(scopedCurrent, activeRows);
         updateRankChart(activeRows);
         updateCategoryChart(scopedCurrent);
         updateMonthlyChart(scopedAllMonths);
-        updateZoneTable(activeRows);
+        updateZoneTable(activeRows, Array.from(zoneStats.values()).filter(r=>r.status==='review').reduce((total,r)=>total+r.count,0));
         updateTimelineHint(currentIssues.length);
+        window.dispatchEvent(new CustomEvent('campus-analysis-refresh', {detail:{
+            category:state.category,status:state.status,
+            activeMonth:state.activeMonth,timeMode:state.timeMode,count:currentIssues.length,
+            units:Object.fromEntries(Array.from(zoneStats.values()).map(r=>[r.unit_id,r.count]))
+        }}));
     }
 
     function updateMapLayers(zoneStats, activeRows, currentIssues) {
         const isDensity = state.mode === 'density';
         const isHeat = state.mode === 'heatmap';
-        const assignedVals = activeRows
-            .filter(r => r.status === 'assigned')
-            .map(r => isDensity ? r.density : r.count);
+        const values = activeRows.map(r => isDensity ? r.density : r.count);
         const ramp = isDensity ? DENSITY_RAMP : COUNT_RAMP;
-        const breaks = pickClassBreaks(assignedVals, ramp.length);
+        const breaks = pickClassBreaks(values, ramp.length);
 
         zoneLayer.eachLayer(function (layer) {
             const p = layer.feature.properties;
@@ -703,22 +673,18 @@
                     color: '#94a3b8', weight: 0.6, fillColor: '#cbd5e1', fillOpacity: 0.25
                 });
                 layer.setTooltipContent(
-                    '<strong>归属待核碎斑（' + escapeHtml(p.unit_id) + '）</strong><br>面积：' +
+                    '<strong>归属待核区域（' + escapeHtml(p.unit_id) + '）</strong><br>面积：' +
                     Number(p.area_m2 || 0).toFixed(2) + ' m²<br>不纳入正式分区排名'
                 );
                 return;
             }
 
-            const isUnassigned = p.status === 'unassigned';
             let fillColor = '#e2e8f0';
             let fillOpacity = 0.2;
 
             if (isHeat) {
                 fillColor = isSelected ? '#fef3c7' : '#cbd5e1';
                 fillOpacity = isSelected ? 0.16 : 0.06;
-            } else if (isUnassigned) {
-                fillColor = st.count > 0 ? '#cbd5e1' : '#f1f5f9';
-                fillOpacity = 0.36;
             } else {
                 const v = isDensity ? st.density : st.count;
                 fillColor = getColorForValue(v, breaks, ramp);
@@ -726,9 +692,9 @@
             }
 
             layer.setStyle({
-                color: isSelected ? '#b45309' : (isUnassigned ? '#64748b' : '#334155'),
-                weight: isSelected ? 3.5 : (isUnassigned ? 1.2 : 1.3),
-                dashArray: isUnassigned ? '5,4' : null,
+                color: isSelected ? '#b45309' : '#334155',
+                weight: isSelected ? 3.5 : 1.3,
+                dashArray: null,
                 fillColor: fillColor,
                 fillOpacity: fillOpacity
             });
@@ -751,7 +717,7 @@
             heatmapLayer.setPoints(currentIssues.map(it => ({
                 lat: it.lat,
                 lng: it.lng,
-                weight: it.status === 'pending' ? 1.15 : (it.status === 'processing' ? 1.0 : 0.8)
+                weight: 1
             })));
             heatmapLayer.setVisible(true);
         } else {
@@ -780,8 +746,7 @@
                 '分区：' + escapeHtml(meta.short) + ' (' + escapeHtml(it._unitId) + ')<br>' +
                 '类别：' + escapeHtml(getCategoryName(it._category)) + ' · 状态：' + escapeHtml(getStatusName(it.status)) + '<br>' +
                 '位置：' + escapeHtml(it.location_desc || '—') + '<br>' +
-                '时间：' + escapeHtml(String(it.created_at || '').slice(0, 10)) +
-                (it.is_mock ? '<br><span style="color:#b45309">教学模拟数据</span>' : '')
+                '时间：' + escapeHtml(String(it.created_at || '').slice(0, 10))
             );
             marker.addTo(issueDotsLayer);
         });
@@ -801,7 +766,7 @@
 
         if (state.mode === 'heatmap') {
             el.innerHTML =
-                '<div class="legend-title">HTML5 故障热力密度</div>' +
+                '<div class="legend-title">故障热力密度</div>' +
                 '<div class="legend-gradient"></div>' +
                 '<div class="legend-scale-labels"><span>低频</span><span>中频</span><span>高频热点</span></div>' +
                 '<div class="legend-foot">Canvas 实时渲染 · 随缩放自适应半径</div>';
@@ -810,7 +775,7 @@
 
         const isDensity = state.mode === 'density';
         const ramp = isDensity ? DENSITY_RAMP : COUNT_RAMP;
-        const vals = activeRows.filter(r => r.status === 'assigned').map(r => isDensity ? r.density : r.count);
+        const vals = activeRows.map(r => isDensity ? r.density : r.count);
         const breaks = pickClassBreaks(vals, ramp.length);
         const unit = isDensity ? '件/ha' : '件';
 
@@ -832,7 +797,6 @@
                 html += '<div class="legend-row"><span class="legend-swatch" style="background:' + ramp[i] + '"></span><span>' + label + '</span></div>';
             }
         }
-        html += '<div class="legend-row"><span class="legend-swatch is-dashed" style="background:#cbd5e1"></span><span>U0 校内未分区</span></div>';
         html += '<div class="legend-foot">点击地图分区联动右侧图表</div>';
         el.innerHTML = html;
     }
@@ -850,42 +814,23 @@
         pill.hidden = false;
     }
 
-    function updateKPIs(scopedIssues, zoneStats, activeRows) {
+    function updateKPIs(scopedIssues, activeRows) {
         const total = scopedIssues.length;
-        const open = scopedIssues.filter(it => it.status === 'pending' || it.status === 'processing').length;
-        let areaHa = 0;
-        if (state.selectedUnitId && zoneStats.has(state.selectedUnitId)) {
-            areaHa = zoneStats.get(state.selectedUnitId).area_ha;
-        } else {
-            areaHa = activeRows.reduce((acc, r) => acc + r.area_ha, 0);
-        }
-        const avgDensity = areaHa > 0 ? (total / areaHa) : 0;
+        const open = scopedIssues.filter(it => it.status !== 'resolved').length;
 
         document.getElementById('kpi-total').textContent = total + ' 件';
-        document.getElementById('kpi-total-sub').textContent = state.outsideCount > 0
-            ? '已剔除校外 ' + state.outsideCount + ' 件'
-            : (state.selectedUnitId ? state.selectedUnitId + ' 分区' : '校内 ' + areaHa.toFixed(1) + ' ha');
 
         document.getElementById('kpi-open').textContent = open + ' 件';
-        const pct = total > 0 ? Math.round((open / total) * 100) : 0;
-        document.getElementById('kpi-open-sub').textContent = '未解决占比 ' + pct + '%';
 
-        document.getElementById('kpi-density').textContent = avgDensity.toFixed(2);
-        document.getElementById('kpi-density-sub').textContent = '件/公顷（面积 ' + areaHa.toFixed(2) + ' ha）';
-
-        // 重点巡检分区：仅在已划分的 7 个 assigned 分区中比较
-        const assigned = activeRows.filter(r => r.status === 'assigned');
+        // 重点巡检分区包含公共服务区，待核碎斑不计入比较。
+        const ranked = activeRows.slice();
         const isDensity = state.mode === 'density';
-        assigned.sort((a, b) => (isDensity ? b.density - a.density : b.count - a.count));
-        const top = assigned[0];
+        ranked.sort((a, b) => (isDensity ? b.density - a.density : b.count - a.count));
+        const top = ranked[0];
         if (top && (isDensity ? top.density > 0 : top.count > 0)) {
             document.getElementById('kpi-hotspot').textContent = top.name;
-            document.getElementById('kpi-hotspot-sub').textContent = isDensity
-                ? top.density.toFixed(2) + ' 件/公顷（' + top.count + ' 件）'
-                : top.count + ' 件（' + top.density.toFixed(2) + ' 件/ha）';
         } else {
             document.getElementById('kpi-hotspot').textContent = '暂无';
-            document.getElementById('kpi-hotspot-sub').textContent = '当前筛选无工单';
         }
     }
 
@@ -914,7 +859,6 @@
             const val = isDensity ? Number(r.density.toFixed(2)) : r.count;
             const isSel = state.selectedUnitId === r.unit_id;
             let color = isDensity ? '#ea580c' : '#1d6fa5';
-            if (r.status === 'unassigned') color = '#94a3b8';
             if (isSel) color = '#f59e0b';
             else if (state.selectedUnitId) color = '#cbd5e1';
             return {
@@ -967,14 +911,12 @@
             scopeEl.textContent = state.selectedUnitId ? (getZoneMeta(state.selectedUnitId).short) : '全校口径';
         }
 
-        const counts = { light: 0, road: 0, facility: 0, other: 0 };
+        const counts = {};
+        SERVICE_CATEGORY_KEYS.forEach(key => { counts[key] = 0; });
         scopedIssues.forEach(it => { counts[it._category] = (counts[it._category] || 0) + 1; });
-        const items = [
-            { name: '路灯', value: counts.light, itemStyle: { color: CAT_COLORS.light } },
-            { name: '道路', value: counts.road, itemStyle: { color: CAT_COLORS.road } },
-            { name: '公共设施', value: counts.facility, itemStyle: { color: CAT_COLORS.facility } },
-            { name: '其他类别', value: counts.other, itemStyle: { color: CAT_COLORS.other } }
-        ].filter(x => x.value > 0);
+        const items = SERVICE_CATEGORY_KEYS
+            .map(key => ({ name: getCategoryName(key), value: counts[key], itemStyle: { color: CAT_COLORS[key] } }))
+            .filter(x => x.value > 0);
 
         categoryChart.setOption({
             title: {
@@ -1060,19 +1002,17 @@
         });
     }
 
-    function updateZoneTable(activeRows) {
+    function updateZoneTable(activeRows, reviewCount = 0) {
         const tbody = document.getElementById('zone-stats-tbody');
         if (!tbody) return;
         const isDensity = state.mode === 'density';
         const sorted = activeRows.slice().sort((a, b) => {
-            if (a.status !== b.status) return a.status === 'assigned' ? -1 : 1;
             return isDensity ? b.density - a.density : b.count - a.count;
         });
 
         tbody.innerHTML = sorted.map(r => {
             const cls = [];
             if (state.selectedUnitId === r.unit_id) cls.push('is-selected');
-            if (r.status === 'unassigned') cls.push('is-unassigned');
             return '<tr data-unit-id="' + escapeHtml(r.unit_id) + '" class="' + cls.join(' ') + '">' +
                 '<td>' + escapeHtml(r.name) + '</td>' +
                 '<td>' + r.area_ha.toFixed(2) + '</td>' +
@@ -1090,8 +1030,8 @@
 
         const sliverNote = document.getElementById('review-sliver-note');
         if (sliverNote) {
-            sliverNote.textContent = '另含 ' + state.reviewSliverCount + ' 个边界归属待核碎斑（合计仅 ' +
-                state.reviewSliverArea.toFixed(2) + ' m²），按 A1 规范已独立隔离，不混入分区排名。';
+            sliverNote.textContent = '另有 ' + state.reviewSliverCount + ' 块边界归属待核的小区域（合计 ' +
+                state.reviewSliverArea.toFixed(2) + ' m²），相关待核工单 ' + reviewCount + ' 条单独计数，不混入分区排名。';
         }
     }
 
@@ -1154,12 +1094,6 @@
             applyBasemapMode(e.target.value);
         });
 
-        document.getElementById('datasource-select').addEventListener('change', e => {
-            state.selectedUnitId = null;
-            state.activeMonth = null;
-            loadIssuesByPreference(e.target.value);
-        });
-
         document.getElementById('zone-focus-clear').addEventListener('click', clearSelectedZone);
     }
 
@@ -1188,11 +1122,35 @@
     /* ---------------- 10. 启动入口 ---------------- */
 
     async function boot() {
+        const access = document.getElementById('analysis-access-status');
+        if (!window.campusAccount || !isCampusAdmin()) {
+            location.replace('dashboard.html');
+            return;
+        }
+        try {
+            const response = await fetch(API + '/api/auth/me', {cache:'no-store'});
+            if (response.status === 401 || response.status === 403) {
+                location.replace('dashboard.html');
+                return;
+            }
+            if (!response.ok) throw Error('权限验证服务不可用');
+            const account = await response.json();
+            if (account.role !== 'admin') {
+                location.replace('dashboard.html');
+                return;
+            }
+        } catch (error) {
+            access.textContent='无法验证管理员权限，请连接后端后刷新。';
+            return;
+        }
+        access.hidden=true;
+        document.querySelector('.analysis-toolbar').hidden=false;
+        document.querySelector('.analysis-workspace').hidden=false;
         if (window.location.protocol === 'file:') {
             const badge = document.getElementById('data-source-badge');
             if (badge) {
-                badge.textContent = '请双击 WebGis/启动前端预览.cmd 并通过 http://127.0.0.1:5500/analysis.html 访问';
-                badge.className = 'source-badge is-demo';
+                badge.textContent = '请双击项目根目录的「启动网站.cmd」并通过 http://127.0.0.1:5500/analysis.html 访问';
+                badge.className = 'source-badge is-error';
             }
             return;
         }
@@ -1201,14 +1159,20 @@
         try {
             await loadVectorLayers();
             applyBasemapMode(state.basemap);
-            await loadIssuesByPreference('auto');
+            await loadLiveIssues();
             isReady = true;
             readyCallbacks.forEach(cb => cb(state.availableMonths.slice()));
         } catch (err) {
+            if (err.code === 'UNAUTHORIZED') {
+                location.replace('dashboard.html');
+                return;
+            }
+            document.querySelector('.analysis-workspace').hidden = true;
             const badge = document.getElementById('data-source-badge');
             if (badge) {
-                badge.textContent = '空间数据加载失败：请通过 HTTP 服务访问（启动前端预览.cmd）';
-                badge.className = 'source-badge is-demo';
+                badge.hidden = false;
+                badge.textContent = '实时空间数据加载失败，请检查后端并刷新页面。';
+                badge.className = 'source-badge is-error';
             }
             console.error('[SZUAnalysis]', err);
         }

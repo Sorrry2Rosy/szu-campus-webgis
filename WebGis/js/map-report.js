@@ -54,33 +54,8 @@
     }
 
     // 射线法判断点 [lng, lat] 是否在闭合环内
-    function pointInRing(pt, ring) {
-        const x = pt[0], y = pt[1];
-        let inside = false;
-        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-            const xi = ring[i][0], yi = ring[i][1];
-            const xj = ring[j][0], yj = ring[j][1];
-            const intersect = ((yi > y) !== (yj > y)) &&
-                (x < (xj - xi) * (y - yi) / (yj - yi + 1e-18) + xi);
-            if (intersect) inside = !inside;
-        }
-        return inside;
-    }
-
-    // 支持带孔洞 Polygon（coordinates[0] 为外环，其余为内洞）
-    function pointInPolygon(pt, coords) {
-        if (!coords || !coords.length || !pointInRing(pt, coords[0])) return false;
-        for (let i = 1; i < coords.length; i++) {
-            if (pointInRing(pt, coords[i])) return false;
-        }
-        return true;
-    }
-
     function pointInGeometry(pt, geom) {
-        if (!geom) return false;
-        if (geom.type === 'Polygon') return pointInPolygon(pt, geom.coordinates);
-        if (geom.type === 'MultiPolygon') return geom.coordinates.some(p => pointInPolygon(pt, p));
-        return false;
+        return CampusUtils.covers(pt, geom);
     }
 
     // 点到线段（本地平面近似，米）最短距离
@@ -197,7 +172,7 @@
                 }
             } else {
                 ctx.zoneStatus = 'unassigned';
-                ctx.zoneName = '校内未分区';
+                ctx.zoneName = '公共服务与开放空间';
             }
 
             if (ctx.zoneStatus === 'unassigned' && bestZone) {
@@ -310,7 +285,7 @@
                 rec = {
                     dept: '电信 / 移动运营商（信息中心督办）',
                     channel: '电信：0755-26913311 · 移动：18476328678（短号 678678）；未解决转报信息中心 0755-26536188',
-                    reason: '学生宿舍区宽带由运营商直接维护（需确认您办理的运营商）。'
+                    reason: '宿舍区宽带由运营商直接维护（需确认所在宿舍办理的运营商）。'
                 };
             } else {
                 rec = {
@@ -383,7 +358,7 @@
         if (ctx.zoneStatus === 'review') {
             warning = '该点位落在分区交叠待核带（候选分区：' + ctx.reviewCandidates.join(' / ') + '），建议核对具体位置后提交。';
         } else if (ctx.zoneStatus === 'unassigned') {
-            warning = '该点位位于校内未分区（U0），未强行归入邻近功能区。';
+            warning = '该点位位于暂定公共服务与开放空间（U0）。';
         }
 
         return {
@@ -443,17 +418,6 @@
         const rows = [];
         rows.push(['所属校区', ctx.campusName]);
 
-        if (ctx.zoneStatus === 'assigned') {
-            rows.push(['所属分区', ctx.zoneName]);
-        } else if (ctx.zoneStatus === 'review') {
-            rows.push(['所属分区', '归属待核（候选：' + ctx.reviewCandidates.join(' / ') + '）']);
-        } else {
-            rows.push(['所属分区', '校内未分区（U0）']);
-            if (ctx.nearestZoneName) {
-                rows.push(['邻近分区', `${ctx.nearestZoneName}（约 ${ctx.nearestZoneDist} m）`]);
-            }
-        }
-
         if (ctx.nearbyBuilding) {
             const dText = ctx.nearbyBuilding.inBuilding
                 ? '位于建筑内'
@@ -486,6 +450,51 @@
         `;
     }
 
+    function guideLinkHtml(item) {
+        const url = (item && (item.online_url || item.source_url)) || '';
+        if (!/^https:\/\/hqb\.szu\.edu\.cn\//.test(url)) return '';
+        return `<a class="rec-guide-link" target="_blank" rel="noopener" href="${escapeHtml(url)}">打开学校官方服务指南</a>`;
+    }
+
+    function bindCopyAction(root) {
+        const btn = root.querySelector('.rec-copy-btn');
+        if (!btn) return;
+        btn.addEventListener('click', async () => {
+            const text = btn.dataset.copy || '';
+            if (!text) return;
+            try {
+                if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('clipboard unavailable');
+                await navigator.clipboard.writeText(text);
+                btn.textContent = '已复制';
+            } catch {
+                btn.textContent = '复制失败，请手动选择文本';
+            }
+            setTimeout(() => { btn.textContent = '复制联系方式'; }, 1600);
+        });
+    }
+
+    function officialGuideHtml(backendData) {
+        const item = (backendData && backendData.items && backendData.items[0]) || {};
+        return `
+            <div class="rec-fallback-block">
+                <div class="rec-header">
+                    <span class="rec-dept">学校官方报修指南</span>
+                    <span class="source-pill api">官方入口</span>
+                </div>
+                <div class="rec-channel">${escapeHtml(item.online_channel_note || '打开官方服务指南，按所在楼宇和故障类型查看受理渠道')}</div>
+                <div class="rec-link">${guideLinkHtml(item) || escapeHtml(item.department_name || '后勤保障部服务指南')}</div>
+                <div class="rec-note">责任片区尚未核实，官方指南作为统一兜底入口。</div>
+            </div>
+        `;
+    }
+
+    function fallbackLinkHtml(backendData) {
+        if (!backendData || backendData.decision !== 'fallback' || !Array.isArray(backendData.items) || !backendData.items.length) return '';
+        const item = backendData.items[0];
+        const link = guideLinkHtml(item);
+        return `<div class="rec-official-line">学校官方报修入口：${link || escapeHtml(item.department_name || item.name || '后勤保障部服务指南')}</div>`;
+    }
+
     function renderRecommendation(rec, backendData) {
         if (!_els.recommendBox) return;
         if (!rec && !backendData) {
@@ -494,23 +503,36 @@
             return;
         }
 
-        // 若后端 /api/repair-routes/match 已上线返回结果
-        if (backendData && Array.isArray(backendData.items) && backendData.items.length > 0) {
-            const item = backendData.items[0];
+        const backendItems = backendData && Array.isArray(backendData.items) ? backendData.items : [];
+        // 仅在后端返回已核实的 matched 规则时覆盖本地结果；fallback 只作为学校官方指南补充展示。
+        if (backendData && backendData.decision === 'matched' && backendItems.length > 0) {
+            const item = backendItems[0];
+            const channel = item.phone || item.online_channel_note || item.online_url || '请参考学校官方渠道';
+            const guideUrl = item.online_url && /^https:\/\/hqb\.szu\.edu\.cn\//.test(item.online_url)
+                ? guideLinkHtml(item) : '';
             _els.recommendBox.innerHTML = `
                 <div class="rec-header">
                     <span class="rec-dept">${escapeHtml(item.department_name || item.name)}</span>
-                    <span class="source-pill api">${item.is_mock ? '后端模拟渠道' : '后端接口'}</span>
+                    <span class="source-pill api">学校规则</span>
                 </div>
-                <div class="rec-channel">${escapeHtml(item.phone || item.online_channel_note || item.online_url || '请参考学校官方渠道')}</div>
-                <div class="rec-reason">${escapeHtml(item.service_area || '由后端规则匹配返回')}</div>
+                <div class="rec-channel">${escapeHtml(channel)}</div>
+                <div class="rec-tools"><button type="button" class="rec-copy-btn">复制联系方式</button>${guideUrl}</div>
+                ${rec && rec.warning ? `<div class="rec-warning">ℹ ${escapeHtml(rec.warning)}</div>` : ''}
+                <div class="rec-note">登记信息保存在本平台，不会自动派单至学校或物业。</div>
             `;
+            const copyBtn = _els.recommendBox.querySelector('.rec-copy-btn');
+            if (copyBtn) copyBtn.dataset.copy = channel;
+            bindCopyAction(_els.recommendBox);
             renderEmergency(rec ? rec.emergency : null);
             return;
         }
 
-        renderEmergency(rec.emergency || null);
-        if (rec.outOfScope) {
+        const fallbackHtml = backendData && backendData.decision === 'fallback' && backendItems.length > 0
+            ? officialGuideHtml(backendData)
+            : '';
+
+        renderEmergency(rec ? rec.emergency : null);
+        if (rec && rec.outOfScope) {
             _els.recommendBox.innerHTML = `
                 <div class="rec-header">
                     <span class="rec-dept text-danger">${escapeHtml(rec.dept)}</span>
@@ -522,19 +544,37 @@
             return;
         }
 
+        if (!rec) {
+            _els.recommendBox.innerHTML = fallbackHtml || '<div class="text-muted small">选择位置与故障类别后自动推荐</div>';
+            return;
+        }
+
+        const channel = rec.channel || '';
         _els.recommendBox.innerHTML = `
             <div class="rec-header">
                 <span class="rec-dept">${escapeHtml(rec.dept)}</span>
-                <span class="source-pill local">本地已核实规则</span>
+                <span class="source-pill local">教学参考</span>
             </div>
-            <div class="rec-channel">${escapeHtml(rec.channel)}</div>
-            <div class="rec-reason">${escapeHtml(rec.reason)}</div>
+            <div class="rec-channel">${escapeHtml(channel)}</div>
+            <div class="rec-tools">
+                <button type="button" class="rec-copy-btn">复制联系方式</button>
+            </div>
             ${rec.warning ? `<div class="rec-warning">ℹ ${escapeHtml(rec.warning)}</div>` : ''}
-            <div class="rec-note">注：本平台提交仅作为课程教学模拟工单登记，不会自动派单至学校或物业。</div>
+            ${fallbackLinkHtml(backendData)}
+            <details class="rec-more">
+                <summary>规则依据与说明</summary>
+                <div class="rec-reason">${escapeHtml(rec.reason)}</div>
+                <div class="rec-note">登记信息保存在本平台，不会自动派单至学校或物业；老师与责任部门请以学校官方为准。</div>
+            </details>
         `;
+        const copyBtn = _els.recommendBox.querySelector('.rec-copy-btn');
+        if (copyBtn) copyBtn.dataset.copy = channel;
+        bindCopyAction(_els.recommendBox);
     }
 
     async function refreshRecommendation() {
+        // 后勤内部工单页不展示面向公众的报修渠道推荐；保留后端 /api/repair-routes/match 接口兼容。
+        if (!_els.recommendBox) return;
         if (!_lastContext) {
             renderRecommendation(null, null);
             return;
@@ -550,7 +590,7 @@
         // 2) 异步尝试请求后端推荐接口（若上线则平滑升级）
         const backendData = await fetchBackendMatch(_lastContext, serviceCat);
         if (seq !== _requestSeq) return;
-        if (backendData && backendData.decision === 'matched' && backendData.items && backendData.items.length) {
+        if (backendData && ['matched','fallback'].includes(backendData.decision) && backendData.items && backendData.items.length) {
             renderRecommendation(localRec, backendData);
         }
     }
@@ -567,7 +607,6 @@
                 _els.coordSummary.textContent = '位置：超出校园边界';
             } else {
                 const parts = [_lastContext.campusName];
-                parts.push(_lastContext.zoneName);
                 if (_lastContext.nearbyBuilding) parts.push(_lastContext.nearbyBuilding.name);
                 _els.coordSummary.textContent = parts.join(' · ');
             }
@@ -589,6 +628,21 @@
         }
 
         refreshRecommendation();
+        // 后端 PostGIS 识别结果覆盖本地推算；旧请求不得覆盖新选点。
+        const selected = latlng;
+        fetch(API + '/api/spatial/location?' + new URLSearchParams({lng:latlng.lng,lat:latlng.lat}))
+            .then(r => r.ok ? r.json() : null)
+            .then(data => {
+                if (!data || _lastLatLng !== selected || !_lastContext) return;
+                _lastContext.inCampus=data.in_campus;
+                _lastContext.zoneStatus=data.zone_status;
+                _lastContext.zoneId=data.unit_id;
+                _lastContext.zoneName=data.zones.length === 1 ? data.zones[0].name : (data.zone_status==='review'?'归属待核':'公共服务与开放空间');
+                _lastContext.reviewCandidates=data.zones.map(z=>z.name);
+                if(data.nearest_building) _lastContext.nearbyBuilding={name:data.nearest_building.name,distance:Math.round(data.nearest_building.distance_m),inBuilding:data.nearest_building.distance_m<0.01};
+                renderSpatialContext(_lastContext);
+                refreshRecommendation();
+            }).catch(()=>{});
     }
 
     function getLegacyCategory() {

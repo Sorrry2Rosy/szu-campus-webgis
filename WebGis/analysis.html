@@ -4,27 +4,29 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>空间分析 · 深大校园设施巡检平台</title>
+    <title>空间分析 · 深大后勤设施巡检平台</title>
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-    <link rel="stylesheet" href="css/issues.css">
-    <link rel="stylesheet" href="css/analysis.css">
+    <link rel="stylesheet" href="css/issues.css?v=worker-workflow-1">
+    <link rel="stylesheet" href="css/analysis.css?v=live-only-1">
 </head>
 
 <body class="analysis-page">
     <header class="platform-header">
-        <span class="platform-name">深大校园设施巡检平台</span>
+        <span class="platform-name">深大后勤设施巡检平台</span>
         <nav aria-label="主导航">
-            <a href="index.html">巡检地图</a>
+            <a href="dashboard.html">工作台</a>
+            <a href="index.html" data-inspector-only>维修地图</a>
             <a href="issues.html">工单管理</a>
-            <a href="analysis.html" aria-current="page">空间分析</a>
+            <a data-admin-only hidden href="analysis.html" aria-current="page">空间分析</a>
         </nav>
     </header>
 
-    <section class="analysis-toolbar" aria-label="空间分析筛选与视图控制">
+    <p id="analysis-access-status" role="status">正在验证管理员权限…</p>
+    <section hidden class="analysis-toolbar" aria-label="空间分析筛选与视图控制">
         <div class="mode-group" id="mode-group" role="group" aria-label="专题图模式">
-            <button type="button" class="mode-btn is-active" data-mode="count">分区数量专题图</button>
-            <button type="button" class="mode-btn" data-mode="density">故障密度专题图</button>
-            <button type="button" class="mode-btn" data-mode="heatmap">HTML5 热力图</button>
+            <button type="button" class="mode-btn is-active" data-mode="count">数量专题图</button>
+            <button type="button" class="mode-btn" data-mode="density">密度专题图</button>
+            <button type="button" class="mode-btn" data-mode="heatmap">热力图</button>
         </div>
 
         <div class="toolbar-controls">
@@ -32,9 +34,13 @@
                 <span>类别</span>
                 <select id="filter-category">
                     <option value="">全部类别</option>
-                    <option value="light">路灯</option>
-                    <option value="road">道路</option>
-                    <option value="facility">公共设施</option>
+                    <option value="campus_lighting">校园公共照明</option>
+                    <option value="campus_road">道路及附属设施</option>
+                    <option value="public_facility">公共服务设施</option>
+                    <option value="dorm_property">宿舍设备与物业</option>
+                    <option value="water_electric">水电及排水</option>
+                    <option value="campus_network">校园网络服务</option>
+                    <option value="teaching_equipment">教学多媒体设备</option>
                     <option value="other">其他类别</option>
                 </select>
             </label>
@@ -44,6 +50,7 @@
                 <select id="filter-status">
                     <option value="">全部状态</option>
                     <option value="open">未解决</option>
+                    <option value="unassigned">待分配</option>
                     <option value="pending">待处理</option>
                     <option value="processing">处理中</option>
                     <option value="resolved">已完成</option>
@@ -53,24 +60,16 @@
             <label class="inline-field">
                 <span>底图</span>
                 <select id="basemap-select">
-                    <option value="vector" selected>纯校园矢量（秒开）</option>
-                    <option value="osm">标准地图 (OSM，需外网)</option>
+                    <option value="vector" selected>校园矢量</option>
+                    <option value="osm">标准地图 (OSM)</option>
                 </select>
             </label>
 
-            <label class="inline-field">
-                <span>数据</span>
-                <select id="datasource-select">
-                    <option value="auto">自动（后端优先）</option>
-                    <option value="demo">教学模拟样本</option>
-                </select>
-            </label>
-
-            <span id="data-source-badge" class="source-badge is-demo" role="status">正在加载空间数据…</span>
+            <span id="data-source-badge" class="source-badge" role="status">正在加载空间数据…</span>
         </div>
     </section>
 
-    <main class="analysis-workspace">
+    <main hidden class="analysis-workspace">
         <!-- 左侧地图舞台 -->
         <section class="map-stage" aria-label="校园空间专题地图">
             <div id="analysis-map"></div>
@@ -85,11 +84,9 @@
             <aside id="map-legend" class="map-legend" aria-label="专题图图例"></aside>
 
             <!-- A7 时空动态播放控制条 -->
-            <div class="timeline-bar" aria-label="月份时间轴动态播放">
+            <div class="timeline-bar" aria-label="月份时间轴动态播放" title="仅按创建时间回放；处置状态为当前状态，不代表历史维修状态">
                 <div class="tl-left-controls">
-                    <button type="button" id="tl-prev" class="tl-icon-btn" title="上一月" aria-label="上一月">‹</button>
                     <button type="button" id="tl-play" class="tl-play-btn" title="播放或暂停" aria-label="播放月份动画">▶ 播放</button>
-                    <button type="button" id="tl-next" class="tl-icon-btn" title="下一月" aria-label="下一月">›</button>
                 </div>
 
                 <div class="tl-slider-wrap">
@@ -106,11 +103,6 @@
                         <option value="cumulative">累计分布</option>
                         <option value="monthly">当期新增</option>
                     </select>
-                    <select id="tl-speed" aria-label="播放倍速">
-                        <option value="0.5">0.5x</option>
-                        <option value="1" selected>1x</option>
-                        <option value="2">2x</option>
-                    </select>
                     <button type="button" id="tl-all" class="tl-all-btn is-active">全部</button>
                 </div>
             </div>
@@ -122,22 +114,14 @@
                 <div class="kpi-card">
                     <span class="kpi-label">校内工单</span>
                     <strong id="kpi-total" class="kpi-value">—</strong>
-                    <small id="kpi-total-sub" class="kpi-sub">加载中</small>
                 </div>
                 <div class="kpi-card">
                     <span class="kpi-label">未解决工单</span>
                     <strong id="kpi-open" class="kpi-value is-warn">—</strong>
-                    <small id="kpi-open-sub" class="kpi-sub">待处理 + 处理中</small>
                 </div>
-                <div class="kpi-card">
-                    <span class="kpi-label">平均故障密度</span>
-                    <strong id="kpi-density" class="kpi-value">—</strong>
-                    <small id="kpi-density-sub" class="kpi-sub">件/公顷</small>
-                </div>
-                <div class="kpi-card">
+                <div class="kpi-card kpi-hotspot-card">
                     <span class="kpi-label">重点巡检分区</span>
                     <strong id="kpi-hotspot" class="kpi-value is-accent">—</strong>
-                    <small id="kpi-hotspot-sub" class="kpi-sub">按当前专题指标</small>
                 </div>
             </div>
 
@@ -168,7 +152,7 @@
             <section class="panel-card panel-table-card">
                 <header class="panel-card-header">
                     <h2>功能分区统计明细</h2>
-                    <span class="panel-hint">按 unit_id 聚合 · 含 U0 未分区</span>
+                    <span class="panel-hint">按功能分区统计 · 含公共服务区</span>
                 </header>
                 <div class="zone-table-wrap">
                     <table id="zone-stats-table" class="zone-table">
@@ -190,11 +174,12 @@
     </main>
 
     <script src="vendor/leaflet/leaflet.js"></script>
-    <script src="js/issue-common.js"></script>
+    <script src="js/issue-common.js?v=location-compact-1"></script>
+    <script src="js/campus-utils.js"></script>
     <script src="js/vendor/echarts.common-5.6.0.min.js"></script>
-    <script src="js/analysis-demo-data.js"></script>
-    <script src="js/spatial-analysis.js"></script>
-    <script src="js/timeline.js"></script>
+    <script src="js/spatial-analysis.js?v=public-area-colors-1"></script>
+    <script src="js/timeline.js?v=timeline-simple-1"></script>
+    <script src="js/backend-statistics.js?v=live-only-1"></script>
 </body>
 
 </html>

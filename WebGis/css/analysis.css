@@ -14,8 +14,25 @@
     overflow: hidden;
 }
 
+.analysis-toolbar[hidden], .analysis-workspace[hidden] {display:none!important}
+#analysis-access-status {padding:18px;color:#526979}
+#analysis-access-status[hidden] {display:none}
+
 .analysis-page * {
     box-sizing: border-box;
+}
+
+.stat-check-note {
+    margin: 0;
+    padding: 5px 16px;
+    background: #f1f5f9;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 12px;
+    color: #516474;
+}
+
+.stat-check-note[hidden] {
+    display: none;
 }
 
 /* ---------- 顶部筛选工具栏 ---------- */
@@ -106,17 +123,14 @@
     border: 1px solid #cfdbe4;
 }
 
-.source-badge.is-demo {
-    background: #fff7e6;
-    color: #9a5706;
-    border-color: #f3c882;
+.source-badge[hidden] { display:none; }
+
+.source-badge.is-error {
+    background: #fdecea;
+    color: #9a3627;
+    border-color: #efb3a7;
 }
 
-.source-badge.is-live {
-    background: #e8f7ee;
-    color: #1d6a42;
-    border-color: #9cdbb7;
-}
 
 /* ---------- 主工作区（左图右表） ---------- */
 .analysis-workspace {
@@ -295,22 +309,6 @@
     background: #d97706;
 }
 
-.tl-icon-btn {
-    width: 28px;
-    height: 32px;
-    border: 1px solid #c6d3de;
-    border-radius: 6px;
-    background: #fff;
-    color: #2f4b61;
-    font-size: 17px;
-    line-height: 1;
-    cursor: pointer;
-}
-
-.tl-icon-btn:hover {
-    background: #eef4f9;
-}
-
 .tl-slider-wrap {
     flex: 1 1 auto;
     min-width: 140px;
@@ -432,6 +430,8 @@
     min-width: 0;
 }
 
+.kpi-hotspot-card { grid-column: 1 / -1; }
+
 .kpi-label {
     display: block;
     font-size: 12px;
@@ -460,14 +460,6 @@
     line-height: 1.5;
 }
 
-.kpi-sub {
-    display: block;
-    font-size: 11px;
-    color: #6a8090;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
 
 .panel-card {
     background: #ffffff;

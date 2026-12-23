@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>账号信息 · 深大后勤设施巡检平台</title>
+    <link rel="stylesheet" href="css/issues.css?v=worker-workflow-1">
+    <script defer src="js/issue-common.js?v=location-compact-1"></script>
+    <script defer src="js/profile.js?v=worker-workflow-1"></script>
+</head>
+<body class="profile-page">
+    <header class="platform-header">
+        <span class="platform-name">深大后勤设施巡检平台</span>
+        <nav aria-label="主导航">
+            <a href="dashboard.html">工作台</a>
+            <a href="index.html" data-inspector-only>维修地图</a>
+            <a href="issues.html">工单管理</a>
+            <a data-admin-only hidden href="analysis.html">空间分析</a>
+        </nav>
+    </header>
+    <main class="profile-card">
+        <h1>账号信息</h1>
+        <p id="profile-status" role="status">正在读取账户…</p>
+        <dl id="account-details"></dl>
+        <p id="personal-stats"></p>
+        <a href="issues.html">查看我上报的巡检工单</a>
+        <p>教学演示账户的巡检工单不代表学校真实维修记录。</p>
+    </main>
+</body>
+</html>

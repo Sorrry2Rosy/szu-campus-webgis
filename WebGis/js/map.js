@@ -17,7 +17,7 @@ const IS_FILE_PROTOCOL = window.location.protocol === 'file:';
 if (IS_FILE_PROTOCOL) {
     const noticeEl = document.getElementById('location-notice');
     if (noticeEl) {
-        noticeEl.textContent = '检测到以本地文件（file://）直接打开，浏览器会拦截 GeoJSON 数据加载。请双击 WebGis 目录中的「启动前端预览.cmd」并通过 http://127.0.0.1:5500/index.html 访问。';
+        noticeEl.textContent = '检测到以本地文件（file://）直接打开，浏览器会拦截 GeoJSON 数据加载。请双击项目根目录的「启动网站.cmd」并通过 http://127.0.0.1:5500/index.html 访问。';
         noticeEl.hidden = false;
     }
 }
@@ -86,41 +86,42 @@ window.SZUMap.getAllIssueMarkers = () => allIssueMarkers;
 const issuemap = L.markerClusterGroup({
     iconCreateFunction: function (cluster) {
         const markers = cluster.getAllChildMarkers();
-        const pending = markers.filter(m => m.options.issueStatus === 'pending').length;
-        const processing = markers.filter(m => m.options.issueStatus === 'processing').length;
-        const resolved = markers.filter(m => m.options.issueStatus === 'resolved').length;
-
-        let color;
-        if (pending >= processing && pending >= resolved) color = '#e74c3c';
-        else if (processing >= resolved) color = '#f39c12';
-        else color = '#27ae60';
+        const keys = isCampusAdmin()
+            ? ['unassigned','pending','processing','resolved']
+            : ['waiting','processing'];
+        const counts = keys.map(key => ({
+            key, count: markers.filter(m => m.options.issueStatus === key).length,
+            color: getissuecolor(key)
+        }));
+        const color = [...counts].sort((a,b) => b.count-a.count)[0].color;
 
         const total = markers.length;
         return L.divIcon({
             html: `
                 <div style="
-                    width: 58px; height: 58px; background: white;
+                    width: 72px; height: 72px; background: white;
                     border: 3px solid ${color}; border-radius: 50%;
                     display: flex; flex-direction: column; align-items: center;
                     justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.25);
                 ">
                     <div style="font-size: 20px; font-weight: bold; color: #333;">${total}</div>
                     <div style="font-size: 10px; white-space: nowrap;">
-                        <span style="color:#e74c3c">●${pending}</span>
-                        <span style="color:#f39c12">●${processing}</span>
-                        <span style="color:#27ae60">●${resolved}</span>
+                        ${counts.map(({key,count,color}) => `<span style="color:${color}" title="${displayStatusName(key)}">●${count}</span>`).join(' ')}
                     </div>
                 </div>
             `,
             className: 'custom-cluster',
-            iconSize: [58, 58],
-            iconAnchor: [29, 29]
+            iconSize: [72, 72],
+            iconAnchor: [36, 36]
         });
     }
 });
 
 // 列表通过工单编号跳转，地图在加载标记后定位一次。
 const requestedIssueId = new URLSearchParams(window.location.search).get('issue');
+const adminLocator = isCampusAdmin() && /^\d+$/.test(requestedIssueId || '');
+const reportedMap = !isCampusAdmin() && new URLSearchParams(window.location.search).get('scope') === 'reported';
+document.body.classList.toggle('admin-location-view', adminLocator);
 let issueLocationHandled = false;
 let issueLocationFocused = false;
 
@@ -248,9 +249,8 @@ function createCampusLayer(cfg, geojson) {
                     L.DomEvent.stopPropagation(e);
                     if (layer.closePopup) layer.closePopup();
                     window.SZUMap.Tools.addMeasurePoint(e.latlng);
-                    return;
                 }
-                placeMarker(e.latlng);
+                // 普通点击只查看建筑属性弹窗，不自动插报修点；报修请点「登记问题」或搜索卡片的「在此一键报修」。
             });
         }
     });
@@ -309,7 +309,10 @@ function placeMarker(latlng, autoFillLocation) {
     pickMarker = L.marker(latlng).addTo(map);
     coordPanel.textContent = '纬度 ' + latlng.lat.toFixed(6) + ', 经度 ' + latlng.lng.toFixed(6);
 
-    window.SZUMap.Buffer.showBuffer(latlng, 20);
+    // 仅在报修面板打开时显示 20 米缓冲区，避免普通地图点击产生过强报修压迫感。
+    window.SZUMap.Buffer.clear();
+    const formEl = document.getElementById('report-form');
+    if (formEl && !formEl.hidden) window.SZUMap.Buffer.showBuffer(latlng, 20);
     window.SZUMap.Report.onPointSelected(latlng, autoFillLocation);
 }
 
@@ -320,6 +323,8 @@ function clearPickMarker() {
     }
     selectedPoint = null;
     document.getElementById('report-form').hidden = true;
+    resetPhoto();
+    document.getElementById('issue-priority').value = 'normal';
     document.getElementById('issue-location').value = '';
     coordPanel.textContent = '未选择（点击地图或搜索地点）';
     window.SZUMap.Buffer.clear();
@@ -335,22 +340,35 @@ function openReportAt(latlng, locationName) {
     placeMarker(latlng, false);
     const form = document.getElementById('report-form');
     form.hidden = false;
+    window.SZUMap.Buffer.showBuffer(latlng, 20);
     form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 window.SZUMap.placeMarker = placeMarker;
 window.SZUMap.clearPickMarker = clearPickMarker;
 window.SZUMap.openReportAt = openReportAt;
+window.SZUMap.previewSearchTarget = function (name) {
+    if (selectedPoint === null && coordPanel) {
+        coordPanel.textContent = '已选地点：' + name + '（点击「登记问题」开始报修）';
+    }
+};
+window.SZUMap.clearSearchTargetPreview = function () {
+    if (selectedPoint === null && coordPanel) {
+        coordPanel.textContent = '未选择（点击地图或搜索地点）';
+    }
+};
 
 function getissuecolor(status) {
-    if (status === 'pending') return '#e74c3c';
-    if (status === 'processing') return '#f39c12';
-    if (status === 'resolved') return '#27ae60';
+    if (status === 'unassigned' || status === 'waiting') return '#b33d2b';
+    if (status === 'pending') return '#2873b4';
+    if (status === 'processing') return '#b26a08';
+    if (status === 'resolved') return '#21845f';
     return '#808080';
 }
 
 function getStatusBadgeClass(status) {
-    if (status === 'pending') return 'text-bg-danger';
+    if (status === 'unassigned' || status === 'waiting') return 'text-bg-danger';
+    if (status === 'pending') return 'text-bg-primary';
     if (status === 'processing') return 'text-bg-warning';
     if (status === 'resolved') return 'text-bg-success';
     return 'text-bg-secondary';
@@ -366,6 +384,8 @@ function applyIssueFilter() {
 
 function updateIssueStats(issues) {
     document.getElementById('total-count').textContent = issues.length;
+    document.getElementById('waiting-count').textContent = issues.filter(i => i.status === 'pending' || (reportedMap && i.status === 'unassigned')).length;
+    document.getElementById('unassigned-count').textContent = issues.filter(i => i.status === 'unassigned').length;
     document.getElementById('pending-count').textContent = issues.filter(i => i.status === 'pending').length;
     document.getElementById('processing-count').textContent = issues.filter(i => i.status === 'processing').length;
     document.getElementById('resolved-count').textContent = issues.filter(i => i.status === 'resolved').length;
@@ -412,27 +432,58 @@ function fetchWithTimeout(url, timeoutMs) {
 function showSoftBackendNotice() {
     const notice = document.getElementById('location-notice');
     if (!notice || !notice.hidden) return;
-    notice.textContent = '工单服务未连接，校园地图和地点搜索仍可使用。';
-    document.querySelectorAll('.stats-filter strong').forEach(el => el.textContent = '—');
+    notice.textContent = window.campusAccount ? '工单服务未连接，校园地图和地点搜索仍可使用。' : '工单服务未连接或尚未登录；校园地图和本地地点搜索可直接使用。';
+    document.querySelectorAll('.stats-filter strong').forEach(el => el.textContent = window.campusAccount ? '—' : '登录后');
     notice.hidden = false;
+}
+
+function showLoginNotice() {
+    const notice = document.getElementById('location-notice');
+    if (!notice) return;
+    const text = window.campusAccount
+        ? '登录已过期，请重新登录后查看巡检工单；校园地图和本地地点搜索可直接使用。'
+        : '请使用后勤账号登录后查看工单；校园地图和本地地点搜索可直接使用。';
+    document.querySelectorAll('.stats-filter strong').forEach(el => el.textContent = '登录后');
+    if (window.campusAuth) window.campusAuth.promptLogin(notice, text);
+    else {
+        notice.textContent = text;
+        notice.hidden = false;
+    }
 }
 
 async function loadIssues() {
     if (IS_FILE_PROTOCOL) return;
     const version = ++issueLoadVersion;
     try {
-        const res = await fetchWithTimeout(API + '/api/issues', 1600);
+        const path = adminLocator ? '/api/issues/' + requestedIssueId : '/api/issues' + (reportedMap ? '?scope=reported' : '');
+        const res = await fetchWithTimeout(API + path, 1600);
+        if (res.status === 401) {
+            showLoginNotice();
+            issueLocationHandled = true;
+            if (requestedIssueId && campusBounds) fitCampus();
+            return;
+        }
         if (!res.ok) throw new Error('工单接口请求失败：' + res.status);
-        const issues = await res.json();
+        const payload = await res.json();
+        const records = adminLocator ? [payload] : payload;
+        const issues = isCampusAdmin() ? records : records.filter(issue => ['pending','processing'].includes(issue.status));
         if (version !== issueLoadVersion) return;
 
         const notice = document.getElementById('location-notice');
         if (notice.textContent.startsWith('工单服务未连接')) notice.hidden = true;
+        if (adminLocator) {
+            document.getElementById('admin-location-card').hidden = false;
+            document.getElementById('admin-location-title').textContent = payload.title;
+            document.getElementById('admin-location-status').textContent = '工单 #' + payload.id + ' · ' + displayStatusName(payload.status);
+            document.getElementById('admin-location-address').textContent = issueLocation(payload);
+            document.getElementById('admin-location-return').href = 'issues.html?issue=' + payload.id;
+        }
         updateIssueStats(issues);
         allIssueMarkers = issues.map(issue => {
             const lat = Number(issue.latitude);
             const lng = Number(issue.longitude);
-            const color = getissuecolor(issue.status);
+            const displayedStatus = displayStatusKey(issue.status);
+            const color = getissuecolor(displayedStatus);
             const issueIcon = L.divIcon({
                 html: `<div style="width:16px;height:16px;background:${color};border:2px solid white;border-radius:50%;box-shadow:0 1px 5px rgba(0,0,0,0.4);"></div>`,
                 className: 'issue-marker',
@@ -441,7 +492,7 @@ async function loadIssues() {
             });
 
             const marker = L.marker([lat, lng], { icon: issueIcon });
-            marker.options.issueStatus = issue.status;
+            marker.options.issueStatus = displayedStatus;
             marker.options.issueId = issue.id;
             marker.options.issueData = issue;
 
@@ -449,18 +500,24 @@ async function loadIssues() {
                 <div class="issue-popup">
                     <h5>工单详情</h5>
                     <hr style="margin:6px 0;">
-                    <p>${issue.is_mock ? '教学模拟工单' : '工单'} #${issue.id}</p>
+                    <p>工单 #${issue.id}</p>
                     <p>上报时间：${popupText(new Date(issue.created_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }))}</p>
                     <p>位置：${popupText(issue.location_description || '未填写')}</p>
                     <p>工单标题：${popupText(issue.title)}</p>
                     <p>工单类别：${getCategoryName(issue.category)}</p>
-                    <p>工单状态：<span class="badge ${getStatusBadgeClass(issue.status)}">${getStatusName(issue.status)}</span></p>
+                    <p>工单状态：<span class="badge ${getStatusBadgeClass(displayedStatus)}">${displayStatusName(issue.status)}</span></p>
                     <p>问题描述：${popupText(issue.description || '暂无描述')}</p>
                 </div>
             `);
             return marker;
         });
         applyIssueFilter();
+        if (!isCampusAdmin() && requestedIssueId && !issueLocationHandled && records.some(issue => String(issue.id) === requestedIssueId && issue.status === 'resolved')) {
+            issueLocationHandled = true;
+            notice.textContent = '该工单已完成，可在工单管理中查看。';
+            notice.hidden = false;
+            if (campusBounds) fitCampus();
+        }
         locateRequestedIssue();
     } catch (error) {
         showSoftBackendNotice();
@@ -486,7 +543,7 @@ async function loadFacilityPoints() {
             marker.bindPopup('<strong>' + popupText(f.name) + '</strong><br>设施编号：' + f.id
                 + '<br>类别：' + popupText(getCategoryName(f.category))
                 + '<br>经纬度：' + f.longitude + '，' + f.latitude
-                + '<br>数据来源：' + popupText(f.source) + (f.is_mock ? '（教学模拟）' : ''));
+                + '<br>数据来源：' + popupText(f.source));
             marker.on('click', function (e) {
                 if (window.SZUMap.Tools.isMeasuring()) {
                     L.DomEvent.stopPropagation(e);
@@ -626,6 +683,11 @@ issueFilterControls.forEach(control => {
     });
 });
 
+document.getElementById('map-total-label').textContent = isCampusAdmin() ? '工单总数' : '未完成任务';
+document.querySelector('.sidebar h1').textContent = adminLocator ? '工单定位' : isCampusAdmin() ? '后勤巡检' : '维修地图';
+document.getElementById('map-processing-label').textContent = displayStatusName('processing');
+document.getElementById('map-processing-filter-label').textContent = displayStatusName('processing');
+syncRoleVisibility();
 syncIssueFilterHighlights();
 loadIssues();
 
@@ -637,20 +699,43 @@ const nearbyResult = document.getElementById('nearby-result');
 let confirmedMatches = '';
 let pointVersion = 0;
 
+function promptSubmitLogin(text) {
+    if (window.campusAuth) window.campusAuth.promptLogin(nearbyResult, text);
+    else nearbyResult.textContent = text;
+}
+
 function resetNearby() {
     pointVersion++;
     window.SZUMap.Buffer.clearDuplicates();
     confirmedMatches = '';
-    if (nearbyResult) nearbyResult.textContent = '提交时自动检测 20m 内同类未解决工单';
+    if (nearbyResult) nearbyResult.textContent = '';
     if (submitIssue) submitIssue.textContent = '确认提交';
+}
+
+function showInlineNotice(message) {
+    const notice = document.getElementById('location-notice');
+    if (!notice) return;
+    if (window.campusAuth && /登录/.test(message) && !window.campusAccount) {
+        window.campusAuth.promptLogin(notice, message);
+    } else {
+        notice.textContent = message;
+        notice.hidden = false;
+    }
 }
 
 document.getElementById('report-btn').addEventListener('click', function () {
     if (selectedPoint === null) {
-        alert('请先在地图上选择巡检问题的位置（或通过搜索框一键报修）！');
+        const focused = window.SZUMap.Search && typeof window.SZUMap.Search.getFocusedItem === 'function'
+            ? window.SZUMap.Search.getFocusedItem() : null;
+        if (focused && focused.center) {
+            openReportAt(focused.center, focused.name);
+            return;
+        }
+        showInlineNotice('请先在地图上点击一个位置，或在搜索框选择建筑后点击「在此一键报修」。');
         return;
     }
     reportForm.hidden = false;
+    window.SZUMap.Buffer.showBuffer(selectedPoint, 20);
     window.SZUMap.Report.refreshRecommendation();
     reportForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
@@ -663,8 +748,54 @@ cancelReport.addEventListener('click', function () {
     clearPickMarker();
 });
 
+let photoJpeg = null;
+let photoLoading = false;
+let photoVersion = 0;
+const photoInput = document.getElementById('issue-photo');
+const photoPreview = document.getElementById('photo-preview');
+const photoStatus = document.getElementById('photo-status');
+const removePhoto = document.getElementById('photo-remove');
+function resetPhoto() {
+    photoVersion++;
+    photoLoading = false;
+    photoJpeg = null;
+    photoInput.value = '';
+    photoPreview.hidden = true;
+    photoPreview.removeAttribute('src');
+    removePhoto.hidden = true;
+    photoStatus.textContent = '';
+}
+removePhoto.onclick = resetPhoto;
+photoInput.addEventListener('change', async () => {
+    const file = photoInput.files[0];
+    const version = ++photoVersion;
+    photoJpeg = null;
+    photoPreview.hidden = true;
+    removePhoto.hidden = !file;
+    if (!file) { resetPhoto(); return; }
+    photoLoading = true;
+    photoStatus.textContent = '正在压缩照片…';
+    try {
+        const encoded = await compressIssuePhoto(file);
+        const url = 'data:image/jpeg;base64,' + encoded;
+        if (version !== photoVersion) return;
+        photoJpeg = url.split(',')[1];
+        photoPreview.src = url; photoPreview.hidden = false;
+        photoStatus.textContent = '照片已准备，提交工单后保存。';
+    } catch (err) {
+        if (version !== photoVersion) return;
+        photoStatus.textContent = err.message;
+    } finally {
+        if (version === photoVersion) photoLoading = false;
+    }
+});
+
 submitIssue.addEventListener('click', async function () {
     if (!selectedPoint || submitIssue.disabled) return;
+    if (photoLoading || (photoInput.files.length && !photoJpeg)) {
+        nearbyResult.textContent = '请等待照片处理完成，或移除无法读取的照片。';
+        return;
+    }
     const legacyCategory = window.SZUMap.Report.getLegacyCategory();
     const issue = {
         category: legacyCategory,
@@ -674,8 +805,11 @@ submitIssue.addEventListener('click', async function () {
         location_description: document.getElementById('issue-location').value.trim(),
         latitude: selectedPoint.latitude,
         longitude: selectedPoint.longitude,
-        is_mock: true
+        is_mock: true,
+        priority: document.getElementById("issue-priority").value,
+        photo_jpeg: photoJpeg
     };
+    issue.service_category = window.SZUMap.Report.getServiceCategory();
     if (!issue.title || !issue.description) {
         nearbyResult.textContent = '请填写工单标题和问题描述。';
         confirmedMatches = '';
@@ -689,11 +823,17 @@ submitIssue.addEventListener('click', async function () {
             lat: issue.latitude, lng: issue.longitude, category: issue.category, radius: 20
         });
         const check = await fetch(API + '/api/issues/nearby?' + params, { cache: 'no-store' });
+        if (check.status === 401) {
+            promptSubmitLogin(window.campusAccount
+                ? '登录已过期，请重新登录后再提交工单。'
+                : '提交工单前请先登录。');
+            return;
+        }
         if (!check.ok) throw new Error('附近工单查询失败，请重试。');
         const nearby = await check.json();
         if (version !== pointVersion) return;
 
-        const signature = nearby.items.map(item => item.id).join(',');
+        const signature = [issue.latitude, issue.longitude, issue.category, nearby.count, ...nearby.items.map(item => item.id)].join(',');
         if (nearby.count > 0 && signature !== confirmedMatches) {
             // 在地图 20 米缓冲区内高亮疑似重复工单及距离连线 (A4.1)
             window.SZUMap.Buffer.highlightDuplicates(selectedPoint, nearby.items);
@@ -706,7 +846,7 @@ submitIssue.addEventListener('click', async function () {
                 link.href = 'issues.html?issue=' + encodeURIComponent(item.id);
                 link.target = '_blank';
                 link.rel = 'noopener';
-                link.textContent = (canView ? '查看 #' + item.id : '附近工单') + ' · ' + getStatusName(item.status) + ' · ' + item.distance_m + ' 米';
+                link.textContent = (canView ? '查看 #' + item.id : '附近工单') + ' · ' + displayStatusName(item.status) + ' · ' + item.distance_m + ' 米';
                 nearbyResult.append(link);
             }
             nearbyResult.scrollIntoView({block: 'nearest'});
@@ -715,9 +855,16 @@ submitIssue.addEventListener('click', async function () {
             return;
         }
 
+        issue.duplicate_confirmed = nearby.count > 0 && signature === confirmedMatches;
         const response = await fetch(API + '/api/issues', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(issue)
         });
+        if (response.status === 401) {
+            promptSubmitLogin(window.campusAccount
+                ? '登录已过期，请重新登录后再提交工单。'
+                : '提交工单前请先登录。');
+            return;
+        }
         if (!response.ok) throw new Error('工单创建失败，请检查填写内容后重试。');
         const result = await response.json();
         if (pointVersion === version) {
@@ -728,7 +875,8 @@ submitIssue.addEventListener('click', async function () {
             clearPickMarker();
         }
         await loadIssues();
-        alert('已登记教学模拟工单 #' + result.id);
+        localStorage.setItem('campus-issues-updated', String(Date.now()));
+        alert('已登记工单 #' + result.id);
     } catch (error) {
         if (pointVersion === version) {
             resetNearby();
