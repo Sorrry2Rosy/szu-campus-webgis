@@ -39,12 +39,15 @@
     let route = L.layerGroup().addTo(map), sequence = 0, pending = null;
 
     const formatLatLng = (lat, lng) => Number(lat).toFixed(6) + ',' + Number(lng).toFixed(6);
-    const parseLatLng = value => {
-        const parts = String(value || '').trim().split(/[,，\s]+/).filter(Boolean);
-        if (parts.length !== 2) throw Error('坐标格式应为「纬度, 经度」，例如 22.532500,113.930100');
+    const parseLatLng = (value, label = '坐标') => {
+        if (!String(value || '').trim()) {
+            throw Error('请先填写' + label + '：框内灰色数字只是格式示例，需手动输入坐标，或在地图上选点后填入');
+        }
+        const parts = String(value).trim().split(/[,，\s]+/).filter(Boolean);
+        if (parts.length !== 2) throw Error(label + '格式应为「纬度, 经度」，例如 22.532500,113.930100');
         const lat = Number(parts[0]), lng = Number(parts[1]);
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-            throw Error('坐标范围有误：纬度 -90~90，经度 -180~180');
+            throw Error(label + '范围有误：纬度 -90~90，经度 -180~180');
         }
         return [lng, lat];
     };
